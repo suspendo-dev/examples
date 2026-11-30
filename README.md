@@ -1,0 +1,22 @@
+# Suspendo examples
+
+Runnable, self-contained examples of [Suspendo](https://github.com/suspendo-dev/suspendo)
+— coroutine-native durable execution for Kotlin — with different databases and
+frameworks. **Suspend a step, survive a crash.**
+
+Each folder is a standalone Gradle project: no shared build, no shared versions.
+Every example demonstrates the same crash-recovery story: kill the process
+mid-run, restart, completed steps are skipped, the run finishes.
+
+| Example | Framework | Database | Shows |
+|---|---|---|---|
+| [`ktor-postgres`](ktor-postgres/) | Ktor | PostgreSQL | basic `step` DSL, durable `delayUntil`, drain-aware shutdown (M1) |
+| `spring-postgres` | Spring Boot | PostgreSQL | starter integration, transactional enlistment (post-M1) |
+| `sqlite-quickstart` | Ktor | SQLite | try Suspendo without a Postgres server (post-M1) |
+
+## Conventions
+
+- Examples use **only public Suspendo APIs** — no engine internals.
+- Every example README has a **"Try it in 3 minutes"** section with exact
+  commands and the log lines to expect across a kill/restart cycle.
+- Examples are updated in the same change that breaks the public API they use.
