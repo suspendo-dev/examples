@@ -1,5 +1,7 @@
 # Suspendo examples
 
+[![CI](https://github.com/suspendo-dev/examples/actions/workflows/ci.yml/badge.svg)](https://github.com/suspendo-dev/examples/actions/workflows/ci.yml)
+
 Runnable, self-contained examples of [Suspendo](https://github.com/suspendo-dev/suspendo)
 — coroutine-native durable execution for Kotlin — with different databases and
 frameworks. **Suspend a step, survive a crash.**

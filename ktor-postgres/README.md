@@ -23,10 +23,12 @@ Gradle project — no shared build with other examples.
 - JDK 21
 - Docker (for Postgres and the app container)
 
-## Bootstrap: publish Suspendo to Maven Local (once)
+## Bootstrap: publish Suspendo to Maven Local (optional)
 
-Suspendo has no release yet — nothing is published to any Maven repository.
-Build it into your local Maven repository once (`~/.m2`):
+Released Suspendo versions resolve from Maven Central — the example depends on
+`io.github.suspendo-dev:suspendo-core/postgres/ktor:0.1.0` by default. To build
+against unreleased library sources, publish them into your local Maven
+repository (`~/.m2`) — `mavenLocal()` is already in this build:
 
 ```bash
 git clone https://github.com/suspendo-dev/suspendo
@@ -34,9 +36,7 @@ cd suspendo
 ./gradlew publishToMavenLocal
 ```
 
-This example then resolves `io.github.suspendo-dev:suspendo-core/postgres/ktor:0.0.1-SNAPSHOT`
-from there — its build adds `mavenLocal()` to the repositories. Re-run
-`publishToMavenLocal` after pulling newer library sources.
+Re-run `publishToMavenLocal` after pulling newer library sources.
 
 ## Try it in 3 minutes
 
