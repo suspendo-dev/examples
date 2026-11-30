@@ -94,12 +94,13 @@ public fun main() {
     val workerId = WorkerId.random()
     // One worker identity for both the lease protocol and workflow execution,
     // so leases taken by executed steps are owned (and renewed) by this worker.
-    val journal = PostgresDurableJournal(dataSource, workerId, config.leaseDuration)
-    val leaseJournal = PostgresJournal(dataSource, workerId, config.leaseDuration)
+    // One journal for everything — PostgresJournal implements the full Journal
+    // protocol: steps (D3), durable timers (D4), leases (D5).
+    val journal = PostgresJournal(dataSource, workerId, config.leaseDuration)
     val runner = OrderWorkflowRunner(journal, config.remindDelay, config.stepDelay)
 
     embeddedServer(Netty, port = config.httpPort) {
-        orderServiceModule(config, executionJournal = journal, leaseJournal = leaseJournal, runner = runner)
+        orderServiceModule(config, journal = journal, runner = runner)
     }.start(wait = true)
 }
 
@@ -113,8 +114,7 @@ public fun main() {
  */
 public fun Application.orderServiceModule(
     config: AppConfig,
-    executionJournal: Journal,
-    leaseJournal: PostgresJournal,
+    journal: PostgresJournal,
     runner: OrderWorkflowRunner,
 ) {
     // Scope owned by the app: the adoption worker, the timer poller, and every
@@ -129,7 +129,7 @@ public fun Application.orderServiceModule(
     }
 
     install(Suspendo) {
-        journal = executionJournal
+        this.journal = journal
         workers = 4
         drainTimeout = 10.seconds
     }
@@ -149,10 +149,10 @@ public fun Application.orderServiceModule(
     }
 
     monitor.subscribe(ApplicationStarted) {
-        startAdoptionWorker(demoScope, config, leaseJournal, runner)
+        startAdoptionWorker(demoScope, config, journal, runner)
 
         val poller = TimerPoller(
-            journal = executionJournal,
+            journal = journal,
             clock = Clock.system,
             scanInterval = config.pollInterval.toJavaDuration(),
             resume = { timer ->
@@ -169,7 +169,7 @@ public fun Application.orderServiceModule(
         poller.start(demoScope)
         log.info("timer poller started (scan interval {})", config.pollInterval)
 
-        config.demoOrderId?.let { demoOrder -> startDemoOrder(demoScope, config, executionJournal, runner, demoOrder) }
+        config.demoOrderId?.let { demoOrder -> startDemoOrder(demoScope, config, journal, runner, demoOrder) }
     }
 
     routing {
@@ -190,14 +190,9 @@ public fun Application.orderServiceModule(
  * The lease-based recovery loop (design notes D5): claims one orphaned,
  * non-terminal run at a time with `FOR UPDATE SKIP LOCKED` via
  * [PostgresJournal.claimNext] and replays it with a bounded heartbeat —
- * the same shape as the library's [dev.suspendo.postgres.PostgresWorker].
- *
- * The example cannot use `PostgresWorker` as-is: it executes adopted runs
- * against a plain `PostgresJournal`, which does not implement timers yet, so
- * the pitch workflow's `delayUntil` would fail fast. Until Postgres timers
- * land upstream, this loop replays adopted runs through the timer-capable
- * [PostgresDurableJournal], using only public protocol APIs — and collapses
- * to `PostgresWorker(journal) { workflow }` once they ship.
+ * the same shape as the library's [dev.suspendo.postgres.PostgresWorker],
+ * written out with public protocol APIs so the adoption log lines the crash
+ * story leans on stay explicit.
  */
 private fun Application.startAdoptionWorker(
     scope: CoroutineScope,

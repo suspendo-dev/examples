@@ -27,8 +27,8 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
 
 /**
- * Smoke test of the example's real wiring: the library journal + the example
- * timer bridge + the engine + the poller, against a real Postgres
+ * Smoke test of the example's real wiring: the library journal (steps +
+ * native timers) + the engine + the poller, against a real Postgres
  * (Testcontainers), with the demo delays shrunk to milliseconds so the whole
  * durable-sleep cycle — yield, wake-up, resume past the sleep — runs in a
  * couple of seconds on the real clock.
@@ -47,7 +47,7 @@ class OrderWorkflowSmokeTest : FunSpec({
     // Lazy: the container must start (and the DDL apply) before the wiring is
     // built — first access happens inside a test.
     val dataSource by lazy { journalDataSource(postgres.jdbcUrl, postgres.username, postgres.password) }
-    val journal by lazy { PostgresDurableJournal(dataSource) }
+    val journal by lazy { PostgresJournal(dataSource) }
     val runner by lazy { OrderWorkflowRunner(journal, remindDelay = 500.milliseconds, stepDelay = 10.milliseconds) }
 
     beforeSpec {

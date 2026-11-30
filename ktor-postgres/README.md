@@ -4,8 +4,8 @@ The pitch workflow — `fetch → charge → delayUntil("remind", 24h) → notif
 Ktor 3 server, journaled in PostgreSQL, using only public
 [Suspendo](https://github.com/suspendo-dev/suspendo) APIs: `Suspendo.workflow`,
 `WorkflowContext.step` / `delayUntil`, `TimerPoller`, `PostgresJournal`
-(`claimNext` / `renewWorkflowLease` included), and the `Suspendo` Ktor plugin.
-**Suspend a step, survive a crash.**
+(`claimNext` / `renewWorkflowLease` included; durable timers are native to it),
+and the `Suspendo` Ktor plugin. **Suspend a step, survive a crash.**
 
 What this example demonstrates:
 
@@ -160,10 +160,10 @@ POSTed run is recovered exactly like the demo order if the app dies mid-step.
 
 The library never auto-migrates. `db/init.sql` is mounted into the Postgres
 container's `/docker-entrypoint-initdb.d/` and applied on first creation of the
-database; it contains the verbatim V1 step-journal DDL from
-`suspendo-postgres` (`V1__create_step_journal.sql`, lease columns included)
-plus the example's `suspendo_timers` table (see below). Running against your
-own Postgres? Apply both DDL blocks there first.
+database; it contains the verbatim V1 DDL from `suspendo-postgres`
+(`V1__create_step_journal.sql` — step journal, leases, and the durable-timer
+table `suspendo_timer_journal` the native timers live in). Running against your
+own Postgres? Apply that script there first.
 
 ## Notes on M1 scope — read before reusing this
 
@@ -174,16 +174,14 @@ own Postgres? Apply both DDL blocks there first.
   worker for lease recovery, and a `TimerPoller` for wake-ups.
 - The adoption loop in `Main.kt` mirrors the library's
   [PostgresWorker](https://github.com/suspendo-dev/suspendo) (claim with
-  `FOR UPDATE SKIP LOCKED`, replay with a bounded heartbeat) but replays
-  through the timer-capable journal: `PostgresWorker` as-is executes adopted
-  runs against a plain `PostgresJournal`, which does not implement timers yet.
-  When Postgres timers land upstream, this example collapses to
-  `PostgresWorker(journal) { workflow }` and drops its own loop.
-- `suspendo-postgres` implements the step journal (D3) and leases (D5), not
-  timers (D4). Until then, `PostgresDurableJournal` in this example bridges the
-  gap by implementing the public `TimerJournal` interface over the same
-  database; delete it and wire `PostgresJournal` directly once upstream ships
-  Postgres timers.
+  `FOR UPDATE SKIP LOCKED`, replay with a bounded heartbeat), written out with
+  public protocol APIs so the adoption log lines the crash story leans on stay
+  visible in the demo.
+- `suspendo-postgres` implements the full `Journal` protocol in one
+  `PostgresJournal`: the step journal (D3), durable timers (D4) —
+  `lookupTimer` / `scheduleTimer` / `pollDueTimers` / `markTimerFired` are
+  native — and leases (D5). The example wires that journal directly; there is
+  no example-side timer code.
 - Delivery is at-least-once: a killed mid-step run re-executes that step, and a
   timer can be re-delivered before its resumed run consumes it. Step bodies
   must be idempotent (or dedupe externally by `workflowId + step name`).
