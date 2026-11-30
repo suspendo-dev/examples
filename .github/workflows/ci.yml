@@ -1,0 +1,69 @@
+name: CI
+
+# Smoke build: the library repo is checked out at main, published into the
+# runner's Maven Local repository, and every example module is built against
+# it — so a library change that breaks an example fails here before it ships.
+# The ubuntu runner ships Docker, so the ktor-postgres Testcontainers smoke
+# test runs in CI as well.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Check out the Suspendo library (main)
+        uses: actions/checkout@v4
+        with:
+          repository: suspendo-dev/suspendo
+          ref: main
+          path: suspendo-lib
+
+      # publishToMavenLocal signs publications because the library enables
+      # signAllPublications() (required for non-SNAPSHOT versions). Generate a
+      # throwaway key per run and pass it the same way release.yml passes the
+      # real one — in-memory via ORG_GRADLE_PROJECT_ env vars.
+      - name: Generate a throwaway signing key for publishToMavenLocal
+        run: |
+          export GNUPGHOME="$(mktemp -d)"
+          cat > "$GNUPGHOME/keygen.cfg" <<'CFG'
+          %no-protection
+          Key-Type: RSA
+          Key-Length: 2048
+          Name-Real: CI
+          Name-Email: ci@invalid
+          Expire-Date: 0
+          %commit
+          CFG
+          gpg --batch --gen-key "$GNUPGHOME/keygen.cfg"
+          FPR=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/{print $10; exit}')
+          {
+            echo "ORG_GRADLE_PROJECT_signingInMemoryKeyId=${FPR: -8}"
+            echo 'ORG_GRADLE_PROJECT_signingInMemoryKey<<ARMOR_EOF'
+            gpg --armor --export-secret-keys "$FPR"
+            echo 'ARMOR_EOF'
+          } >> "$GITHUB_ENV"
+
+      - name: Publish Suspendo to Maven Local (documented bootstrap)
+        run: cd suspendo-lib && ./gradlew publishToMavenLocal --no-daemon
+
+      - name: Build ktor-postgres example (compile + Testcontainers smoke test)
+        run: cd examples/ktor-postgres && ./gradlew build --no-daemon
