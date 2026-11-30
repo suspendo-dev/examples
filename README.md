@@ -14,7 +14,7 @@ mid-run, restart, completed steps are skipped, the run finishes.
 |---|---|---|---|
 | [`ktor-postgres`](ktor-postgres/) | Ktor | PostgreSQL | basic `step` DSL, durable `delayUntil`, drain-aware shutdown (M1) |
 | `spring-postgres` | Spring Boot | PostgreSQL | starter integration, transactional enlistment (post-M1) |
-| `sqlite-quickstart` | Ktor | SQLite | try Suspendo without a Postgres server (post-M1) |
+| [`sqlite-quickstart`](sqlite-quickstart/) | None (plain Kotlin `main`) | SQLite | retries, durable `delayUntil`, crash recovery — no server, no Docker |
 
 ## Conventions
 

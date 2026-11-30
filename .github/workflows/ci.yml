@@ -44,3 +44,6 @@ jobs:
 
       - name: Build ktor-postgres example (compile + Testcontainers smoke test)
         run: cd ktor-postgres && ./gradlew build --no-daemon
+
+      - name: Build sqlite-quickstart example (compile + smoke test)
+        run: cd sqlite-quickstart && ./gradlew build --no-daemon
