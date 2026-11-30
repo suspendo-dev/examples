@@ -34,7 +34,7 @@ cd suspendo
 ./gradlew publishToMavenLocal
 ```
 
-This example then resolves `dev.suspendo:suspendo-core/postgres/ktor:0.0.1-SNAPSHOT`
+This example then resolves `io.github.suspendo-dev:suspendo-core/postgres/ktor:0.0.1-SNAPSHOT`
 from there — its build adds `mavenLocal()` to the repositories. Re-run
 `publishToMavenLocal` after pulling newer library sources.
 
