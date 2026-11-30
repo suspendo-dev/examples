@@ -6,16 +6,16 @@ plugins {
 
 repositories {
     mavenCentral()
-    // Suspendo is not published to any remote repository yet — the example
-    // depends on `dev.suspendo:*:0.0.1-SNAPSHOT` built once with
+    // Suspendo is not on Maven Central yet — the example depends on
+    // `io.github.suspendo-dev:*:0.0.1-SNAPSHOT` built once with
     // `./gradlew publishToMavenLocal` in the suspendo repository (see README).
     mavenLocal()
 }
 
 dependencies {
-    implementation("dev.suspendo:suspendo-core:0.0.1-SNAPSHOT")
-    implementation("dev.suspendo:suspendo-postgres:0.0.1-SNAPSHOT")
-    implementation("dev.suspendo:suspendo-ktor:0.0.1-SNAPSHOT")
+    implementation("io.github.suspendo-dev:suspendo-core:0.0.1-SNAPSHOT")
+    implementation("io.github.suspendo-dev:suspendo-postgres:0.0.1-SNAPSHOT")
+    implementation("io.github.suspendo-dev:suspendo-ktor:0.0.1-SNAPSHOT")
 
     implementation("io.ktor:ktor-server-core:3.6.2")
     implementation("io.ktor:ktor-server-netty:3.6.2")
