@@ -23,25 +23,10 @@ Gradle project — no shared build with other examples.
 - JDK 21
 - Docker (for Postgres and the app container)
 
-## Bootstrap: publish Suspendo to Maven Local (optional)
-
-Released Suspendo versions resolve from Maven Central — the example depends on
-`io.github.suspendo-dev:suspendo-core/postgres/ktor:0.1.0` by default. To build
-against unreleased library sources, publish them into your local Maven
-repository (`~/.m2`) — `mavenLocal()` is already in this build:
-
-```bash
-git clone https://github.com/suspendo-dev/suspendo
-cd suspendo
-./gradlew publishToMavenLocal
-```
-
-Re-run `publishToMavenLocal` after pulling newer library sources.
-
 ## Try it in 3 minutes
 
 ```bash
-./gradlew installDist                # host build: resolves Suspendo from Maven Local
+./gradlew installDist                # host build: resolves Suspendo 0.1.0 from Maven Central
 docker compose up --build -d         # postgres (5432) + the app (8080)
 docker compose logs -f app
 ```
@@ -198,3 +183,18 @@ sleep, the poller resumes it, a final replay skips the completed steps
 byte-for-byte (payloads unchanged in the journal); (2) lease recovery — a run
 orphaned mid-step (RUNNING row, expired lease) is claimed via `claimNext`,
 replayed, and finishes past its sleep.
+
+## Bootstrap: publish Suspendo to Maven Local (optional)
+
+Released Suspendo versions resolve from Maven Central — the example depends on
+`io.github.suspendo-dev:suspendo-core/postgres/ktor:0.1.0` by default. To build
+against unreleased library sources, publish them into your local Maven
+repository (`~/.m2`) — `mavenLocal()` is already in this build:
+
+```bash
+git clone https://github.com/suspendo-dev/suspendo
+cd suspendo
+./gradlew publishToMavenLocal
+```
+
+Re-run `publishToMavenLocal` after pulling newer library sources.
