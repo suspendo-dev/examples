@@ -12,8 +12,8 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.suspendo-dev:suspendo-core:0.1.0")
-    implementation("io.github.suspendo-dev:suspendo-sqlite:0.1.0")
+    implementation("io.github.suspendo-dev:suspendo-core:0.2.0")
+    implementation("io.github.suspendo-dev:suspendo-sqlite:0.2.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
     implementation("ch.qos.logback:logback-classic:1.5.21")
 
