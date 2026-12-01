@@ -1,0 +1,31 @@
+server:
+  port: ${PORT:8080}
+
+spring:
+  application:
+    name: spring-postgres
+  datasource:
+    url: ${SUSPENDO_DB_URL:jdbc:postgresql://localhost:5432/suspendo}
+    username: ${SUSPENDO_DB_USER:suspendo}
+    password: ${SUSPENDO_DB_PASSWORD:suspendo}
+
+suspendo:
+  workers: 4
+  drain-timeout-millis: 10000
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: always
+
+demo:
+  remind-delay: ${SUSPENDO_REMIND_DELAY:24h}
+  step-delay: ${SUSPENDO_STEP_DELAY:2s}
+  poll-interval: ${SUSPENDO_POLL_INTERVAL:1s}
+  lease-duration: ${SUSPENDO_LEASE_DURATION:30s}
+  adoption-interval: ${SUSPENDO_ADOPTION_INTERVAL:1s}
+  order-id: ${SUSPENDO_DEMO_ORDER_ID:demo-1}
