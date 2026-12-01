@@ -1,0 +1,155 @@
+# Spring Boot + PostgreSQL — the order workflow
+
+The pitch workflow — `fetch → charge → delayUntil("remind", 24h) → notify` — on a
+Spring Boot 3.5 server using `suspendo-spring-boot-starter`, journaled in
+PostgreSQL, using only public [Suspendo](https://github.com/suspendo-dev/suspendo)
+APIs: `Suspendo.workflow`, `WorkflowContext.step` / `delayUntil`, `TimerPoller`,
+`PostgresJournal`, and the starter's autoconfigured `SuspendoLifecycle` and
+`SuspendoHealthIndicator`. **Suspend a step, survive a crash.**
+
+What this example demonstrates:
+
+- Spring Boot autoconfiguration via `suspendo-spring-boot-starter` — define a
+  `Journal` bean (`PostgresJournal`) and `suspendo.*` properties; the starter
+  wires `SuspendoSettings`, `SuspendoLifecycle` (`SmartLifecycle`),
+  `SuspendoHealth`, and `/actuator/health`;
+- the basic `step` DSL, including a retry policy (`step("charge", retry = Backoff.exponential())`);
+- a durable sleep — the run *yields* at `delayUntil`, and a `TimerPoller` re-invokes it when the timer is due;
+- lease-based recovery (D5) — a run orphaned by a crash is re-adopted once its lease expires;
+- the crash story: kill the process mid-run, restart — the run finishes by itself.
+
+Stack: Kotlin 2.4.21, Spring Boot 3.5.16, Kotest 6.2.7, Testcontainers. A
+standalone Gradle project — no shared build with other examples.
+
+## Requirements
+
+- JDK 21
+- Docker (for Postgres and the app container)
+
+## Bootstrap: publish Suspendo to Maven Local
+
+This example targets `io.github.suspendo-dev:suspendo-*:0.2.0-SNAPSHOT` (which
+includes `SuspendoHealthIndicator`). Publish the library from `main` into your
+local Maven repository (`~/.m2`) first — `mavenLocal()` is already in this build:
+
+```bash
+git clone https://github.com/suspendo-dev/suspendo
+cd suspendo
+./gradlew publishToMavenLocal
+```
+
+Re-run `publishToMavenLocal` after pulling newer library sources.
+
+## Try it in 3 minutes
+
+```bash
+./gradlew bootJar                    # host build: resolves Suspendo from Maven Local
+docker compose up --build -d         # postgres (5432) + the app (8080)
+docker compose logs -f app
+```
+
+`docker-compose.yml` shrinks the durable sleep to 5 seconds
+(`SUSPENDO_REMIND_DELAY: 5s`) and the step lease to 5 seconds
+(`SUSPENDO_LEASE_DURATION: 5s`); the code defaults are `24h` and `30s`. Expect:
+
+```
+adoption worker worker-… started (lease 5s, poll 1s)
+timer poller started (scan interval 1s)
+starting demo workflow 'demo-1' — no journal state, first run
+workflow demo-1: first run — nothing journaled yet
+workflow demo-1: step 'fetch' started
+workflow demo-1: step 'fetch' completed
+workflow demo-1: step 'charge' started (retry = exponential backoff)
+workflow demo-1: step 'charge' completed
+workflow demo-1: entering durable sleep 'remind' for 5s
+workflow demo-1: YIELDED at durable sleep 'remind' — nothing is parked, the timer poller resumes this run
+timer poller: 'remind' due for workflow demo-1 — resuming the run
+workflow demo-1: step 'fetch' already COMPLETED in the journal — replay skips it
+workflow demo-1: step 'charge' already COMPLETED in the journal — replay skips it
+workflow demo-1: step 'notify' started (after the durable sleep)
+workflow demo-1: step 'notify' completed
+workflow demo-1: COMPLETED — end of body reached
+```
+
+Check Spring Boot Actuator health (served by `SuspendoHealthIndicator`):
+
+```bash
+curl http://localhost:8080/actuator/health
+```
+
+The `components.suspendo` block reports `status: "UP"` along with `stepCounts`
+from the Postgres journal.
+
+## The crash story
+
+While the log shows `step 'charge' started`, kill the app container — SIGKILL,
+no graceful shutdown, exactly what a node crash looks like:
+
+```bash
+docker kill $(docker ps -q --filter name=spring-postgres-app)
+docker compose up -d app
+```
+
+Steps sleep `SUSPENDO_STEP_DELAY` (4s in compose) so there is time to hit them
+mid-flight, and the killed worker's lease (`SUSPENDO_LEASE_DURATION`, 5s in
+compose) expires while Postgres stays up. After the restart the adoption worker
+claims the orphaned run, completed steps are skipped, and the interrupted one
+re-executes:
+
+```
+adoption worker worker-… started (lease 5s, poll 1s)
+demo workflow 'demo-1' has journal state — the adoption worker and timer poller own its recovery
+adopted workflow demo-1 — step 'charge' (attempt 1) re-executes, completed steps are skipped
+workflow demo-1: step 'fetch' already COMPLETED in the journal — replay skips it
+workflow demo-1: step 'charge' started (retry = exponential backoff)
+workflow demo-1: step 'charge' completed
+workflow demo-1: entering durable sleep 'remind' for 5s
+workflow demo-1: YIELDED at durable sleep 'remind' — nothing is parked, the timer poller resumes this run
+timer poller: 'remind' due for workflow demo-1 — resuming the run
+workflow demo-1: step 'fetch' already COMPLETED in the journal — replay skips it
+workflow demo-1: step 'charge' already COMPLETED in the journal — replay skips it
+workflow demo-1: step 'notify' started (after the durable sleep)
+workflow demo-1: step 'notify' completed
+workflow demo-1: COMPLETED — end of body reached
+```
+
+## Run your own orders
+
+```bash
+curl http://localhost:8080/actuator/health
+curl -X POST http://localhost:8080/orders/my-order-7
+```
+
+## Configuration
+
+Starter properties in `application.yml` (bound by `SuspendoProperties`):
+
+| Property | Default | Meaning |
+|---|---|---|
+| `suspendo.workers` | `4` | worker coroutines pulling work |
+| `suspendo.drain-timeout-millis` | `10000` | shutdown drain bound, ms |
+
+Demo env vars (parity with `ktor-postgres`):
+
+| Env var | Default | Meaning |
+|---|---|---|
+| `SUSPENDO_DB_URL` | `jdbc:postgresql://localhost:5432/suspendo` | Postgres JDBC URL |
+| `SUSPENDO_DB_USER` / `SUSPENDO_DB_PASSWORD` | `suspendo` / `suspendo` | database credentials |
+| `SUSPENDO_REMIND_DELAY` | `24h` | the durable sleep in the workflow (`5s`, `500ms`…) |
+| `SUSPENDO_STEP_DELAY` | `2s` | simulated work per step — the kill window |
+| `SUSPENDO_POLL_INTERVAL` | `1s` | timer poller scan interval |
+| `SUSPENDO_LEASE_DURATION` | `30s` | step lease lifetime; adoption waits for expiry (D5) |
+| `SUSPENDO_ADOPTION_INTERVAL` | `1s` | pause between adoption worker polls |
+| `SUSPENDO_DEMO_ORDER_ID` | `demo-1` | workflow started on boot when the journal has no state for it; blank disables |
+| `PORT` | `8080` | HTTP port |
+
+## Smoke test
+
+```bash
+./gradlew build
+```
+
+compiles the example and runs the Kotest smoke tests against a Testcontainers
+Postgres: (1) the full durable-sleep cycle, (2) lease recovery via `claimNext`,
+and (3) Spring Boot starter autoconfiguration + `SuspendoHealthIndicator` UP
+check.

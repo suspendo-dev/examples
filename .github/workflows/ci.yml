@@ -47,3 +47,6 @@ jobs:
 
       - name: Build sqlite-quickstart example (compile + smoke test)
         run: cd sqlite-quickstart && ./gradlew build --no-daemon
+
+      - name: Build spring-postgres example (compile + Testcontainers smoke test)
+        run: cd spring-postgres && ./gradlew build --no-daemon
