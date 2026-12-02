@@ -5,17 +5,17 @@ plugins {
 }
 
 repositories {
-    // Signals (D17) live on library main (0.3.0-SNAPSHOT), not yet in a Maven
-    // Central release — publish locally with `./gradlew publishToMavenLocal`
-    // in the suspendo repository first (see README).
+    // Released Suspendo versions resolve from Maven Central; `mavenLocal()`
+    // lets the example build against unreleased library sources published
+    // with `./gradlew publishToMavenLocal` in the suspendo repository (see README).
     mavenLocal()
     mavenCentral()
 }
 
 dependencies {
-    implementation("io.github.suspendo-dev:suspendo-core:0.3.0-SNAPSHOT")
-    implementation("io.github.suspendo-dev:suspendo-postgres:0.3.0-SNAPSHOT")
-    implementation("io.github.suspendo-dev:suspendo-ktor:0.3.0-SNAPSHOT")
+    implementation("io.github.suspendo-dev:suspendo-core:0.3.0")
+    implementation("io.github.suspendo-dev:suspendo-postgres:0.3.0")
+    implementation("io.github.suspendo-dev:suspendo-ktor:0.3.0")
 
     implementation("io.ktor:ktor-server-core:3.6.2")
     implementation("io.ktor:ktor-server-netty:3.6.2")
