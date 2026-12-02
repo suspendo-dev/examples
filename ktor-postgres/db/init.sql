@@ -1,10 +1,6 @@
--- Applied once when the Postgres container is first created: docker-compose
--- mounts this file into /docker-entrypoint-initdb.d/. The library never
--- auto-migrates — the schema must exist before PostgresJournal is used.
-
 -- Suspendo journal (design notes, D3 — journal-first storage; D4 — durable
--- timers; D5 — leases).
--- Verbatim copy of suspendo-postgres/src/main/resources/db/V1__create_step_journal.sql.
+-- timers; D5 — leases). Apply this migration to the database before using
+-- PostgresJournal; the module ships it as a resource and never auto-migrates.
 --
 -- Clock contract: time is owned by the database. updated_at is written by
 -- now() on every insert/update and lease_until by now() + interval — the
@@ -16,8 +12,9 @@
 -- PRIMARY KEY (workflow_id, step_name) provides the UNIQUE constraint the
 -- M1 issue asks for; attempt and updated_at are maintained by the journal's
 -- upserts (see PostgresJournal). V1 is extended in place with lease columns
--- (pre-release M1) and with the timer journal table (issue #34, pre-release;
--- no shipped schema to migrate from).
+-- (pre-release M1), with the timer journal table (issue #34, pre-release),
+-- and with the workflow run-header table (issue #60, pre-release; no shipped
+-- schema to migrate from).
 
 CREATE TABLE IF NOT EXISTS suspendo_step_journal (
     workflow_id   text        NOT NULL,
@@ -57,3 +54,20 @@ CREATE TABLE IF NOT EXISTS suspendo_timer_journal (
 CREATE INDEX IF NOT EXISTS suspendo_timer_journal_due
     ON suspendo_timer_journal (due_at ASC, workflow_id ASC, timer_name ASC)
     WHERE status = 'SCHEDULED';
+
+-- Workflow run header (issue #60 — the minimal D10 run-header pulled
+-- forward). One row per workflow run: the workflow-level verdict the worker
+-- adoption loop honors. PostgresWorker marks a replayed run COMPLETED when
+-- its body returns, journal.kill marks it FAILED, journal.retry reopens it
+-- RUNNING, and every step start keeps it RUNNING via markRunning. claimNext
+-- skips step rows whose header is terminal (COMPLETED/FAILED), which is what
+-- eliminates the deleted-step infinite re-claim loop: a replayed run that no
+-- longer calls a journaled step finalizes its header, and the orphaned row is
+-- never claimed again. Step rows without a header (journals written before
+-- this table existed) stay claimable. The same clock contract as above:
+-- updated_at is written by now() only, never by the application.
+CREATE TABLE IF NOT EXISTS suspendo_workflows (
+    workflow_id text        NOT NULL PRIMARY KEY,
+    status      text        NOT NULL CHECK (status IN ('RUNNING', 'COMPLETED', 'FAILED')),
+    updated_at  timestamptz NOT NULL DEFAULT now()
+);
