@@ -26,7 +26,7 @@ Gradle project — no shared build with other examples.
 ## Try it in 3 minutes
 
 ```bash
-./gradlew installDist                # host build: resolves Suspendo 0.1.0 from Maven Central
+./gradlew installDist                # host build: resolves Suspendo 0.2.0 from Maven Central
 docker compose up --build -d         # postgres (5432) + the app (8080)
 docker compose logs -f app
 ```
@@ -187,7 +187,7 @@ replayed, and finishes past its sleep.
 ## Bootstrap: publish Suspendo to Maven Local (optional)
 
 Released Suspendo versions resolve from Maven Central — the example depends on
-`io.github.suspendo-dev:suspendo-core/postgres/ktor:0.1.0` by default. To build
+`io.github.suspendo-dev:suspendo-core/postgres/ktor:0.2.0` by default. To build
 against unreleased library sources, publish them into your local Maven
 repository (`~/.m2`) — `mavenLocal()` is already in this build:
 

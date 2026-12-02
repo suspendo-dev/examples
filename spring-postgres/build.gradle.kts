@@ -7,7 +7,7 @@ plugins {
 }
 
 // Spring Boot 3.5's BOM manages older kotlinx versions; align with the
-// versions suspendo 0.2.0-SNAPSHOT is compiled against.
+// versions suspendo 0.2.0 is compiled against.
 extra["kotlin-coroutines.version"] = "1.11.0"
 extra["kotlinx-serialization.version"] = "1.13.0"
 
@@ -20,9 +20,9 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.suspendo-dev:suspendo-core:0.2.0-SNAPSHOT")
-    implementation("io.github.suspendo-dev:suspendo-postgres:0.2.0-SNAPSHOT")
-    implementation("io.github.suspendo-dev:suspendo-spring-boot-starter:0.2.0-SNAPSHOT")
+    implementation("io.github.suspendo-dev:suspendo-core:0.2.0")
+    implementation("io.github.suspendo-dev:suspendo-postgres:0.2.0")
+    implementation("io.github.suspendo-dev:suspendo-spring-boot-starter:0.2.0")
 
     implementation("org.springframework.boot:spring-boot-starter-web")
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
