@@ -33,12 +33,13 @@ Gradle project — no shared build with other examples.
 - JDK 21
 - Docker (for Postgres and the app container)
 
-## Bootstrap: publish Suspendo `0.3.0-SNAPSHOT` to Maven Local
+## Dependencies
 
-The signals engine (D17) lives on library `main` (`0.3.0-SNAPSHOT`) and is not
-in a Maven Central release yet. Publish it once into your local Maven
-repository (`~/.m2`) — `mavenLocal()` is already configured in
-`build.gradle.kts`:
+This example targets released `io.github.suspendo-dev:suspendo-*:0.3.0` from
+Maven Central — no bootstrap needed. To build against unreleased library
+`main` instead, publish it into your local Maven repository — `mavenLocal()`
+is already in this build — and bump the three `suspendo-*` versions in
+`build.gradle.kts` to `0.4.0-SNAPSHOT`:
 
 ```bash
 git clone https://github.com/suspendo-dev/suspendo
@@ -46,12 +47,10 @@ cd suspendo
 ./gradlew publishToMavenLocal
 ```
 
-Re-run `publishToMavenLocal` after pulling newer library sources.
-
 ## Try it in 3 minutes
 
 ```bash
-./gradlew installDist                # host build: resolves Suspendo 0.3.0-SNAPSHOT from ~/.m2
+./gradlew installDist                # host build: resolves Suspendo 0.3.0 from Maven Central
 docker compose up --build -d         # postgres (5432) + the app (8080)
 docker compose logs -f app
 ```
