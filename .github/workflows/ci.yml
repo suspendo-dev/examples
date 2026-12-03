@@ -53,3 +53,6 @@ jobs:
 
       - name: Build approval-gate example (compile + Testcontainers smoke test)
         run: cd approval-gate && ./gradlew build --no-daemon
+
+      - name: Build queue-worker example (compile + Testcontainers smoke test)
+        run: cd queue-worker && ./gradlew build --no-daemon
