@@ -1,0 +1,44 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: suspendo
+      POSTGRES_USER: suspendo
+      POSTGRES_PASSWORD: suspendo
+    ports:
+      - "5432:5432"
+    volumes:
+      # The library never auto-migrates: the full journal DDL (V1 + V2 + V3 +
+      # V4 + V5, copied verbatim from suspendo-postgres — steps, leases,
+      # timers, side effects, schedules, signals, and durable queue items),
+      # applied once on DB creation.
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U suspendo -d suspendo"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  app:
+    build: .
+    environment:
+      SUSPENDO_DB_URL: jdbc:postgresql://postgres:5432/suspendo
+      SUSPENDO_DB_USER: suspendo
+      SUSPENDO_DB_PASSWORD: suspendo
+      # Simulated compute per job — wide enough to `docker kill` the app
+      # mid-job while the work step is still running.
+      SUSPENDO_JOB_DELAY: 5s
+      # Code default is 200ms — widened so the scan lines in the logs are
+      # easy to follow in a live demo.
+      SUSPENDO_POLL_INTERVAL: 1s
+      # Code default is 30s — shrunk so the item abandoned by `docker kill`
+      # (its row is RUNNING with a lease) is re-adopted quickly after
+      # restart. Must stay longer than SUSPENDO_JOB_DELAY: a job that
+      # outlives its lease would look adoptable while still executing.
+      SUSPENDO_LEASE_DURATION: 6s
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    stop_grace_period: 30s
