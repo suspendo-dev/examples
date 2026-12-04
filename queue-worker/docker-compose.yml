@@ -9,9 +9,9 @@ services:
       - "5432:5432"
     volumes:
       # The library never auto-migrates: the full journal DDL (V1 + V2 + V3 +
-      # V4 + V5, copied verbatim from suspendo-postgres — steps, leases,
-      # timers, side effects, schedules, signals, and durable queue items),
-      # applied once on DB creation.
+      # V4 + V5 + V6 + V7, copied verbatim from suspendo-postgres — steps,
+      # leases, timers, side effects, schedules, signals, queue item failure
+      # policy, and update replies), applied once on DB creation.
       - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U suspendo -d suspendo"]

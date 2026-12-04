@@ -228,3 +228,71 @@ CREATE INDEX IF NOT EXISTS suspendo_queue_items_pending
 CREATE INDEX IF NOT EXISTS suspendo_queue_items_running
     ON suspendo_queue_items (queue_name)
     WHERE status = 'RUNNING';
+
+-- Suspendo durable queue failure policy (design notes, D18; issue #106 — the
+-- per-queue retry cap and the DEAD dead-letter state). Apply this migration
+-- after V5__create_queue_items.sql before using QueueSpec(maxFailures > 0) or
+-- QueueJournal.retryItem / deadLetterItem; the module ships it as a resource
+-- and never auto-migrates.
+--
+-- attempts counts failed consumer executions on the ITEM row. The
+-- deterministic workflow id `queue:<queueName>:<itemId>` never encodes the
+-- attempt, so a retried item is the same workflow resuming from its journal.
+--
+-- The same clock contract as V5: updated_at and lease_until are owned
+-- strictly by Postgres via now(); retryItem sets lease_until = now() + delay
+-- as the re-claim gate for the PENDING row.
+
+ALTER TABLE suspendo_queue_items
+    ADD COLUMN attempts int NOT NULL DEFAULT 0;
+
+-- Widen the status check with the terminal DEAD state.
+ALTER TABLE suspendo_queue_items DROP CONSTRAINT suspendo_queue_items_status_check;
+ALTER TABLE suspendo_queue_items
+    ADD CONSTRAINT suspendo_queue_items_status_check
+    CHECK (status IN ('PENDING', 'RUNNING', 'COMPLETED', 'FAILED', 'DEAD'));
+
+-- Retried items re-enter PENDING with a fresh updated_at (retry time), so the
+-- FIFO claim order becomes (updated_at, retried-last, item_id): fresh items
+-- keep updated_at == enqueued_at == enqueue order, and a retried item never
+-- jumps ahead of items enqueued before its failure — the attempts>0 arm
+-- breaks same-timestamp ties in favor of fresh items.
+DROP INDEX IF EXISTS suspendo_queue_items_pending;
+CREATE INDEX IF NOT EXISTS suspendo_queue_items_pending
+    ON suspendo_queue_items (queue_name, updated_at ASC, item_id ASC)
+    WHERE status = 'PENDING';
+
+-- Suspendo updates-with-result (design notes, D19 — the thinnest caller-awaits-result
+-- layer over the D17 signal tables; issue #112). Apply this migration after
+-- V4__create_signals.sql before using WorkflowContext.awaitUpdate / replyUpdate,
+-- Suspendo.sendUpdate, or UpdateHandle.reply; the module ships it as a resource and
+-- never auto-migrates.
+--
+-- An update row IS a signal row: the same suspendo_signals row (PENDING/CONSUMED
+-- lifecycle, FIFO per name, same partial-unique idempotency index), consumed by the
+-- same resolveOrRegisterWait transaction. V7 is additive on the D17 tables only:
+--
+-- 1. reply_payload / replied_at on suspendo_signal_waits — the durable answer
+--    WorkflowContext.replyUpdate journals onto the resolved wait row (first reply
+--    wins; replay returns the same reply per D2) and UpdateHandle.reply polls.
+-- 2. expires_at on suspendo_signals — an update, unlike a signal, promises a reply
+--    and must not sit PENDING forever. Once Postgres now() passes expires_at the
+--    row is terminal: the claim and wakeup scans skip it (never dropped silently,
+--    never consumed late). Signals written by sendSignal keep expires_at NULL and
+--    are unaffected.
+
+ALTER TABLE suspendo_signal_waits
+    ADD COLUMN reply_payload jsonb NULL;
+
+ALTER TABLE suspendo_signal_waits
+    ADD COLUMN replied_at timestamptz NULL;
+
+ALTER TABLE suspendo_signals
+    ADD COLUMN expires_at timestamptz NULL;
+
+-- Producer-side dedup/lookup index on the new column (NULL expires_at unaffected —
+-- partial index mirrors the D17 pattern).
+CREATE INDEX IF NOT EXISTS suspendo_signals_expires
+    ON suspendo_signals (expires_at ASC)
+    WHERE status = 'PENDING' AND expires_at IS NOT NULL;
+
