@@ -5,17 +5,17 @@ plugins {
 }
 
 repositories {
-    // Updates-with-result are unreleased: this build resolves the suspendo-*:
-    // 0.5.0-SNAPSHOT artifacts from Maven Local, published from the library
-    // repository with `./gradlew publishToMavenLocal` (see README).
+    // Released Suspendo versions resolve from Maven Central; `mavenLocal()`
+    // lets the example build against unreleased library sources published
+    // with `./gradlew publishToMavenLocal` in the suspendo repository (see README).
     mavenLocal()
     mavenCentral()
 }
 
 dependencies {
-    implementation("io.github.suspendo-dev:suspendo-core:0.5.0-SNAPSHOT")
-    implementation("io.github.suspendo-dev:suspendo-postgres:0.5.0-SNAPSHOT")
-    implementation("io.github.suspendo-dev:suspendo-ktor:0.5.0-SNAPSHOT")
+    implementation("io.github.suspendo-dev:suspendo-core:0.5.0")
+    implementation("io.github.suspendo-dev:suspendo-postgres:0.5.0")
+    implementation("io.github.suspendo-dev:suspendo-ktor:0.5.0")
 
     implementation("io.ktor:ktor-server-core:3.6.2")
     implementation("io.ktor:ktor-server-netty:3.6.2")

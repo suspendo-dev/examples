@@ -34,10 +34,14 @@ Gradle project — no shared build with other examples.
 
 - JDK 21
 - Docker (for Postgres and the app container)
-- **Maven Local bootstrap (required)** — updates-with-result are unreleased: this
-  example pins `io.github.suspendo-dev:suspendo-*:0.5.0-SNAPSHOT`, which exists in
-  no remote repository. Publish the library `main` into your local Maven repository
-  once (`mavenLocal()` is already in this build):
+
+## Dependencies
+
+This example targets released `io.github.suspendo-dev:suspendo-*:0.5.0` from
+Maven Central — no bootstrap needed. To build against unreleased library
+`main` instead, publish it into your local Maven repository — `mavenLocal()`
+is already in this build — and bump the three `suspendo-*` versions in
+`build.gradle.kts` to the current `-SNAPSHOT` version of the library:
 
 ```bash
 git clone https://github.com/suspendo-dev/suspendo
@@ -48,7 +52,7 @@ cd suspendo
 ## Try it in 3 minutes
 
 ```bash
-./gradlew installDist                # host build: resolves suspendo-* 0.5.0-SNAPSHOT from Maven Local
+./gradlew installDist                # host build: resolves Suspendo 0.5.0 from Maven Central
 docker compose up --build -d         # postgres (5432) + the app (8080)
 docker compose logs -f app
 ```
