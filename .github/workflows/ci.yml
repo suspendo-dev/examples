@@ -56,3 +56,6 @@ jobs:
 
       - name: Build queue-worker example (compile + Testcontainers smoke test)
         run: cd queue-worker && ./gradlew build --no-daemon
+
+      - name: Build update-roundtrip example (compile + Testcontainers smoke test)
+        run: cd update-roundtrip && ./gradlew build --no-daemon
