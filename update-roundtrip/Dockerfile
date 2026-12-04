@@ -1,6 +1,6 @@
 # Runtime image for the example. Build the distribution on the host first
-# (`./gradlew installDist`) so the Suspendo 0.5.0-SNAPSHOT dependency is
-# resolved from the host's Maven Local — it exists in no remote repository.
+# (`./gradlew installDist`) so the Suspendo 0.5.0 dependency is resolved on
+# the host from Maven Central; the image only carries the installed app.
 FROM eclipse-temurin:21-jre
 
 WORKDIR /app
