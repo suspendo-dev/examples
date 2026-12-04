@@ -6,15 +6,15 @@ plugins {
 
 repositories {
     // Durable queues are unreleased: this build resolves the suspendo-*:
-    // 0.4.0-SNAPSHOT artifacts from Maven Local, published from the library
+    // 0.5.0-SNAPSHOT artifacts from Maven Local, published from the library
     // repository with `./gradlew publishToMavenLocal` (see README).
     mavenLocal()
     mavenCentral()
 }
 
 dependencies {
-    implementation("io.github.suspendo-dev:suspendo-core:0.4.0-SNAPSHOT")
-    implementation("io.github.suspendo-dev:suspendo-postgres:0.4.0-SNAPSHOT")
+    implementation("io.github.suspendo-dev:suspendo-core:0.5.0-SNAPSHOT")
+    implementation("io.github.suspendo-dev:suspendo-postgres:0.5.0-SNAPSHOT")
 
     implementation("io.ktor:ktor-server-core:3.6.2")
     implementation("io.ktor:ktor-server-netty:3.6.2")

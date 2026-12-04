@@ -38,7 +38,7 @@ Gradle project — no shared build with other examples.
 - JDK 21
 - Docker (for Postgres and the app container)
 - **Maven Local bootstrap (required)** — durable queues are unreleased: this
-  example pins `io.github.suspendo-dev:suspendo-*:0.4.0-SNAPSHOT`, which
+  example pins `io.github.suspendo-dev:suspendo-*:0.5.0-SNAPSHOT`, which
   exists in no remote repository. Publish the library `main` into your local
   Maven repository once (`mavenLocal()` is already in this build):
 
@@ -51,7 +51,7 @@ cd suspendo
 ## Try it in 3 minutes
 
 ```bash
-./gradlew installDist                # host build: resolves suspendo-* 0.4.0-SNAPSHOT from Maven Local
+./gradlew installDist                # host build: resolves suspendo-* 0.5.0-SNAPSHOT from Maven Local
 docker compose up --build -d         # postgres (5432) + the app (8080)
 docker compose logs -f app
 ```
@@ -162,9 +162,10 @@ The library never auto-migrates. `db/init.sql` is mounted into Postgres's
 `/docker-entrypoint-initdb.d/` and applied on first database creation; it
 contains the verbatim library DDL resources from `suspendo-postgres`
 (`V1__create_step_journal.sql`, `V2__create_side_effect_journal.sql`,
-`V3__create_schedules.sql`, `V4__create_signals.sql`, and
-`V5__create_queue_items.sql`). Running against your own Postgres? Apply those
-five scripts in order first.
+`V3__create_schedules.sql`, `V4__create_signals.sql`,
+`V5__create_queue_items.sql`, `V6__queue_item_failure_policy.sql`, and
+`V7__update_replies.sql`). Running against your own Postgres? Apply those
+seven scripts in order first.
 
 ## Smoke test
 
