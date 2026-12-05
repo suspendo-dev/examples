@@ -5,19 +5,17 @@ plugins {
 }
 
 repositories {
-    // The outbound events API ships in Suspendo 0.7.0-SNAPSHOT — unreleased at the
-    // time of this example, so the pins resolve from Maven Local, populated with
-    // `./gradlew publishToMavenLocal` in a suspendo repository checkout (see README).
-    // At the 0.7.0 release the three versions flip to Maven Central and the
-    // `mavenLocal()` line goes away (the update-roundtrip pattern).
+    // Released Suspendo versions resolve from Maven Central; `mavenLocal()`
+    // lets the example build against unreleased library sources published
+    // with `./gradlew publishToMavenLocal` in the suspendo repository (see README).
     mavenLocal()
     mavenCentral()
 }
 
 dependencies {
-    implementation("io.github.suspendo-dev:suspendo-core:0.7.0-SNAPSHOT")
-    implementation("io.github.suspendo-dev:suspendo-postgres:0.7.0-SNAPSHOT")
-    implementation("io.github.suspendo-dev:suspendo-ktor:0.7.0-SNAPSHOT")
+    implementation("io.github.suspendo-dev:suspendo-core:0.7.0")
+    implementation("io.github.suspendo-dev:suspendo-postgres:0.7.0")
+    implementation("io.github.suspendo-dev:suspendo-ktor:0.7.0")
 
     implementation("io.ktor:ktor-server-core:3.6.2")
     implementation("io.ktor:ktor-server-netty:3.6.2")

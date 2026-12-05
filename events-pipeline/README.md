@@ -33,13 +33,13 @@ Gradle project — no shared build with other examples.
 - JDK 21
 - Docker (for Postgres and the app container)
 
-## Dependencies — build against Maven Local
+## Dependencies
 
-The events API (`publishEvent`/`pollEvent`) landed on Suspendo `main` **after** the
-v0.6.0 release, so this example pins the unreleased
-`io.github.suspendo-dev:suspendo-{core,postgres,ktor}:0.7.0-SNAPSHOT`, resolved from
-**Maven Local** (`mavenLocal()` is already in `build.gradle.kts`). Publish the library
-into your local Maven repository first:
+This example targets released `io.github.suspendo-dev:suspendo-{core,postgres,ktor}:0.7.0`
+from Maven Central — no bootstrap needed. To build against unreleased library
+`main` instead, publish it into your local Maven repository — `mavenLocal()`
+is already in `build.gradle.kts` — and bump the three `suspendo-*` versions in
+`build.gradle.kts` to the current `-SNAPSHOT` version of the library:
 
 ```bash
 git clone https://github.com/suspendo-dev/suspendo
@@ -47,13 +47,10 @@ cd suspendo
 ./gradlew publishToMavenLocal
 ```
 
-At the 0.7.0 release the three versions flip to Maven Central and the bootstrap above
-goes away (the same path `update-roundtrip` took with 0.6.0).
-
 ## Try it in 3 minutes
 
 ```bash
-./gradlew installDist                # host build: resolves Suspendo 0.7.0-SNAPSHOT from Maven Local
+./gradlew installDist                # host build: resolves Suspendo 0.7.0 from Maven Central
 docker compose up --build -d         # postgres (5432) + the app (8080)
 docker compose logs -f app
 ```
