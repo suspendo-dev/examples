@@ -13,9 +13,9 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.suspendo-dev:suspendo-core:0.5.0")
-    implementation("io.github.suspendo-dev:suspendo-postgres:0.5.0")
-    implementation("io.github.suspendo-dev:suspendo-ktor:0.5.0")
+    implementation("io.github.suspendo-dev:suspendo-core:0.6.0")
+    implementation("io.github.suspendo-dev:suspendo-postgres:0.6.0")
+    implementation("io.github.suspendo-dev:suspendo-ktor:0.6.0")
 
     implementation("io.ktor:ktor-server-core:3.6.2")
     implementation("io.ktor:ktor-server-netty:3.6.2")
