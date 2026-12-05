@@ -9,9 +9,11 @@ services:
       - "5432:5432"
     volumes:
       # The library never auto-migrates: the full journal DDL (V1 + V2 + V3 +
-      # V4 + V5 + V6 + V7, copied verbatim from suspendo-postgres — steps,
-      # leases, timers, side effects, schedules, signals, queue item failure
-      # policy, and update replies), applied once on DB creation.
+      # V4 + V5 + V6 + V7 + V8 + V9 + V10, copied verbatim from
+      # suspendo-postgres — steps, leases, timers, side effects, schedules,
+      # signals, queue item failure policy, update replies, retention indexes,
+      # workflow events, and the D22 queue controls), applied once on DB
+      # creation.
       - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U suspendo -d suspendo"]
@@ -28,6 +30,11 @@ services:
       # Simulated compute per job — wide enough to `docker kill` the app
       # mid-job while the work step is still running.
       SUSPENDO_JOB_DELAY: 5s
+      # Simulated compute for `kind=fast` jobs (`POST /jobs/{id}?kind=fast`) —
+      # short executions make the dispatch rate cap below the visible pacer:
+      # the README's burst of fast jobs drains at one launch per second with
+      # both concurrency slots free.
+      SUSPENDO_FAST_JOB_DELAY: 150ms
       # Code default is 200ms — widened so the scan lines in the logs are
       # easy to follow in a live demo.
       SUSPENDO_POLL_INTERVAL: 1s
@@ -36,6 +43,12 @@ services:
       # restart. Must stay longer than SUSPENDO_JOB_DELAY: a job that
       # outlives its lease would look adoptable while still executing.
       SUSPENDO_LEASE_DURATION: 6s
+      # D22 dispatch rate limit on the `jobs` queue: at most one claim per
+      # trailing one-second window, judged on Postgres's own clock inside the
+      # claim transaction (global across workers, restart-proof). With two
+      # concurrency slots this visibly throttles the launch timestamps even
+      # when items are waiting.
+      SUSPENDO_MAX_LAUNCHES_PER_SECOND: 1
     ports:
       - "8080:8080"
     depends_on:

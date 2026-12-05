@@ -36,10 +36,11 @@ import kotlin.time.toJavaDuration
 
 /**
  * Smoke tests for the queue-worker example against `postgres:17-alpine` with
- * the same DDL the compose stack applies (`db/init.sql`, the verbatim V1–V5
+ * the same DDL the compose stack applies (`db/init.sql`, the verbatim V1–V10
  * library migrations). Covers the three behaviors the README demonstrates:
  * end-to-end enqueue → consume, crash mid-item → restart → completes exactly
- * once, and deduplication-key re-enqueue returning the same item.
+ * once, and deduplication-key re-enqueue returning the same item. The D22
+ * queue controls have their own spec in [QueueControlsTest].
  */
 /** Mirrors the app's payload encoding (the `JsonStepCodec` default). */
 private val json = Json { encodeDefaults = true }

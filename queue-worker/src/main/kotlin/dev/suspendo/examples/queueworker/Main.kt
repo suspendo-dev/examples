@@ -37,12 +37,16 @@ public data class AppConfig(
     public val dbPassword: String,
     /** Simulated compute inside the `work` step — wide enough to kill the app mid-job. */
     public val jobDelay: Duration,
+    /** Simulated compute for `kind = "fast"` jobs — short enough that the dispatch rate cap, not the compute, paces the launches. */
+    public val fastJobDelay: Duration,
     /** How often the queue poller scans for claimable items. */
     public val pollInterval: Duration,
     /** How long a claimed item's lease is held before a crash orphan becomes re-adoptable (D5/D18). */
     public val leaseDuration: Duration,
     /** Cap on concurrently RUNNING items of the queue — the per-queue lease gate (D18). */
     public val maxConcurrency: Int,
+    /** Cap on item launches per trailing one-second window — the D22 dispatch rate limit; `null` keeps dispatch unlimited. */
+    public val maxLaunchesPerSecond: Int?,
     public val httpPort: Int,
 ) {
     public companion object {
@@ -51,9 +55,11 @@ public data class AppConfig(
             dbUser = env.getOrElse("SUSPENDO_DB_USER") { "suspendo" },
             dbPassword = env.getOrElse("SUSPENDO_DB_PASSWORD") { "suspendo" },
             jobDelay = env.parseDuration("SUSPENDO_JOB_DELAY", default = "5s"),
+            fastJobDelay = env.parseDuration("SUSPENDO_FAST_JOB_DELAY", default = "150ms"),
             pollInterval = env.parseDuration("SUSPENDO_POLL_INTERVAL", default = "1s"),
             leaseDuration = env.parseDuration("SUSPENDO_LEASE_DURATION", default = "30s"),
             maxConcurrency = env.getOrElse("SUSPENDO_MAX_CONCURRENCY") { "2" }.toInt(),
+            maxLaunchesPerSecond = env["SUSPENDO_MAX_LAUNCHES_PER_SECOND"]?.trim()?.takeIf { it.isNotEmpty() }?.toInt(),
             httpPort = env.getOrElse("PORT") { "8080" }.toInt(),
         )
 
@@ -84,6 +90,12 @@ public fun main() {
  * [QueuePoller] draining the `jobs` queue in the background, executing every
  * claimed item as a durable workflow under `queue:jobs:<itemId>`).
  * GET /jobs/{id} reports the item's queue status and its workflow's journaled steps.
+ *
+ * The D22 queue controls surface on both sides: the producer knobs `?priority=`
+ * (higher claims first) and `?maxDepth=` (a bounded-depth enqueue past the cap
+ * comes back as the typed `EnqueueResult.Refused` — answered `429`, nothing
+ * persisted), and the consumer's `maxLaunchesPerSecond` dispatch cap on the
+ * queue [QueueSpec].
  */
 public fun Application.queueWorkerModule(config: AppConfig, journal: PostgresJournal) {
     // Scope owned by the app: the queue poller and every consumer workflow it
@@ -100,16 +112,24 @@ public fun Application.queueWorkerModule(config: AppConfig, journal: PostgresJou
     monitor.subscribe(ApplicationStarted) {
         val poller = QueuePoller(
             journal = journal,
-            queues = listOf(jobsQueueSpec(config.maxConcurrency, config.jobDelay)),
+            queues = listOf(
+                jobsQueueSpec(
+                    maxConcurrency = config.maxConcurrency,
+                    jobDelay = config.jobDelay,
+                    maxLaunchesPerSecond = config.maxLaunchesPerSecond,
+                    fastJobDelay = config.fastJobDelay,
+                ),
+            ),
             workerId = "queue-worker-${journal.workerId.value}",
             leaseDuration = config.leaseDuration.toJavaDuration(),
             scanInterval = config.pollInterval.toJavaDuration(),
         )
         poller.start(workerScope)
         log.info(
-            "queue poller started — queue '{}' maxConcurrency {} (lease {}, scan {})",
+            "queue poller started — queue '{}' maxConcurrency {}, maxLaunchesPerSecond {} (lease {}, scan {})",
             JOBS_QUEUE_NAME,
             config.maxConcurrency,
+            config.maxLaunchesPerSecond ?: "unlimited",
             config.leaseDuration,
             config.pollInterval,
         )
@@ -122,9 +142,33 @@ public fun Application.queueWorkerModule(config: AppConfig, journal: PostgresJou
         post("/jobs/{id}") {
             val id = checkNotNull(call.parameters["id"])
             val kind = call.request.queryParameters["kind"] ?: "demo"
+            // D22 producer knobs, both optional: `?priority=` dispatches the item
+            // ahead of lower-priority ones (higher wins, equal stays FIFO), and
+            // `?maxDepth=` bounds the queue's PENDING depth — an enqueue past the
+            // cap is refused before anything is persisted.
+            val priority = call.request.queryParameters["priority"]?.toIntOrNull()
+            val maxDepth = call.request.queryParameters["maxDepth"]?.toLongOrNull()
+            if ((call.request.queryParameters.contains("priority") && priority == null) ||
+                (call.request.queryParameters.contains("maxDepth") && maxDepth == null)
+            ) {
+                call.respondText(
+                    "invalid ?priority / ?maxDepth — integers expected",
+                    status = HttpStatusCode.BadRequest,
+                )
+                return@post
+            }
             // The path id doubles as the deduplication key: re-POSTing the same
             // id never inserts a second item (D18 producer deduplication).
-            when (val result = Suspendo.enqueue(journal, JOBS_QUEUE_NAME, JobPayload(id, kind), deduplicationKey = id)) {
+            when (
+                val result = Suspendo.enqueue(
+                    journal,
+                    JOBS_QUEUE_NAME,
+                    JobPayload(id, kind),
+                    deduplicationKey = id,
+                    priority = priority ?: 0,
+                    maxDepth = maxDepth,
+                )
+            ) {
                 is EnqueueResult.Accepted ->
                     call.respondText(
                         "Accepted(itemId=${result.itemId}, workflow=${result.workflowId.value}) " +
@@ -137,6 +181,20 @@ public fun Application.queueWorkerModule(config: AppConfig, journal: PostgresJou
                             "— job '$id' was already enqueued; no second item was inserted",
                         status = HttpStatusCode.OK,
                     )
+                is EnqueueResult.Refused -> {
+                    log.warn(
+                        "enqueue of job '{}' refused — queue '{}' holds {} PENDING items (maxDepth {}); no item persisted",
+                        id,
+                        result.queueName,
+                        result.currentDepth,
+                        result.maxDepth,
+                    )
+                    call.respondText(
+                        "Refused(queueName=${result.queueName}, maxDepth=${result.maxDepth}, currentDepth=${result.currentDepth}) " +
+                            "— enqueue refused: queue '${result.queueName}' is at its bounded depth; no item was persisted",
+                        status = HttpStatusCode.TooManyRequests,
+                    )
+                }
             }
         }
         get("/jobs/{id}") {
