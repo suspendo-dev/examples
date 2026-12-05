@@ -1,0 +1,40 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: suspendo
+      POSTGRES_USER: suspendo
+      POSTGRES_PASSWORD: suspendo
+    ports:
+      - "5432:5432"
+    volumes:
+      # The library never auto-migrates: the DDL this example needs (V1 — steps,
+      # timers, and the run-header table; V9 — the suspendo_workflow_events table
+      # behind publishEvent/pollEvent), copied verbatim from suspendo-postgres,
+      # applied once on DB creation.
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U suspendo -d suspendo"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  app:
+    build: .
+    environment:
+      SUSPENDO_DB_URL: jdbc:postgresql://postgres:5432/suspendo
+      SUSPENDO_DB_USER: suspendo
+      SUSPENDO_DB_PASSWORD: suspendo
+      # Simulated work per pipeline stage — the demo document runs five stages,
+      # so 5s gives a ~25s window to poll progress and to kill & restart mid-run.
+      SUSPENDO_STAGE_DELAY: 5s
+      # Code default is 30s — shrunk so an orphaned run is re-adopted quickly
+      # after a mid-step crash (adoption waits for the lease to expire).
+      SUSPENDO_LEASE_DURATION: 5s
+      SUSPENDO_DEMO_DOCUMENT_ID: demo-1
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    stop_grace_period: 30s
