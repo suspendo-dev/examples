@@ -50,25 +50,22 @@ Gradle project — no shared build with other examples.
 
 ## Dependencies
 
-> **This example pins unreleased library coordinates:**
-> `io.github.suspendo-dev:suspendo-{core,postgres}:0.8.0-SNAPSHOT`, resolved
-> from your **Maven Local** repository — the queue-controls API (D22) is on
-> library `main`, ahead of the `0.8.0` release, and exists in no remote
-> repository yet. Build it once from a library checkout:
->
-> ```bash
-> git clone https://github.com/suspendo-dev/suspendo
-> cd suspendo
-> ./gradlew publishToMavenLocal
-> ```
->
-> `mavenLocal()` is already in this build. (When `0.8.0` ships to Maven
-> Central, the pin flips to the released coordinates and this note goes.)
+This example targets released `io.github.suspendo-dev:suspendo-{core,postgres}:0.8.0`
+from Maven Central — no bootstrap needed. To build against unreleased library
+`main` instead, publish it into your local Maven repository — `mavenLocal()`
+is already in this build — and bump the two `suspendo-*` versions in
+`build.gradle.kts` to the current `-SNAPSHOT` version of the library:
+
+```bash
+git clone https://github.com/suspendo-dev/suspendo
+cd suspendo
+./gradlew publishToMavenLocal
+```
 
 ## Try it in 3 minutes
 
 ```bash
-./gradlew installDist                # host build: resolves Suspendo 0.8.0-SNAPSHOT from Maven Local (see Dependencies)
+./gradlew installDist                # host build: resolves Suspendo 0.8.0 from Maven Central
 docker compose up --build -d         # postgres (5432) + the app (8080)
 docker compose logs -f app
 ```
