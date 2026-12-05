@@ -37,7 +37,7 @@ Gradle project — no shared build with other examples.
 
 ## Dependencies
 
-This example targets released `io.github.suspendo-dev:suspendo-*:0.5.0` from
+This example targets released `io.github.suspendo-dev:suspendo-*:0.6.0` from
 Maven Central — no bootstrap needed. To build against unreleased library
 `main` instead, publish it into your local Maven repository — `mavenLocal()`
 is already in this build — and bump the three `suspendo-*` versions in
@@ -52,7 +52,7 @@ cd suspendo
 ## Try it in 3 minutes
 
 ```bash
-./gradlew installDist                # host build: resolves Suspendo 0.5.0 from Maven Central
+./gradlew installDist                # host build: resolves Suspendo 0.6.0 from Maven Central
 docker compose up --build -d         # postgres (5432) + the app (8080)
 docker compose logs -f app
 ```
