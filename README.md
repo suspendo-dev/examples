@@ -16,6 +16,7 @@ mid-run, restart, completed steps are skipped, the run finishes.
 | [`spring-postgres`](spring-postgres/) | Spring Boot 3.5 | PostgreSQL | starter autoconfiguration, `SmartLifecycle` workers, `/actuator/health`, durable `delayUntil` |
 | [`sqlite-quickstart`](sqlite-quickstart/) | None (plain Kotlin `main`) | SQLite | retries, durable `delayUntil`, crash recovery — no server, no Docker |
 | [`approval-gate`](approval-gate/) | Ktor | PostgreSQL | human-in-the-loop `awaitSignalOrNull` with deadline, `Suspendo.sendSignal`, `SignalPoller` (M4) |
+| [`events-pipeline`](events-pipeline/) | Ktor | PostgreSQL | outbound events: `publishEvent` progress, `Suspendo.pollEvent` from HTTP, crash-safe resume (M10) |
 
 ## Conventions
 
