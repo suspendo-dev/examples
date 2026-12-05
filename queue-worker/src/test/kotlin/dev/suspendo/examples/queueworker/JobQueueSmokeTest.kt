@@ -104,7 +104,7 @@ class JobQueueSmokeTest : FunSpec({
             // body returns a JSON-encoded @Serializable value (same as the app).
             step("work") {
                 workExecutions.incrementAndGet()
-                delay(600.milliseconds) // wide kill window: the cancel lands mid-work
+                delay(2.seconds) // wide kill window: the cancel lands mid-work even on slow CI runners
                 json.encodeToString(JobPayload(jobId, kind = "kill-test"))
             }
             step("report") { json.encodeToString(ReportResult(jobId, message = "reported")) }
@@ -115,7 +115,7 @@ class JobQueueSmokeTest : FunSpec({
             journal = journal,
             queues = listOf(spec),
             workerId = "smoke-kill-worker-1",
-            leaseDuration = Duration.ofSeconds(2),
+            leaseDuration = Duration.ofSeconds(4),
             scanInterval = 50.milliseconds.toJavaDuration(),
         )
         val enqueued = Suspendo.enqueue(journal, "smoke-kill", 1, deduplicationKey = jobId)
@@ -124,7 +124,11 @@ class JobQueueSmokeTest : FunSpec({
         killer.start(killedScope)
         try {
             withTimeout(10.seconds) {
-                while (journal.listQueueItems("smoke-kill").single().status != QueueItemStatus.RUNNING) {
+                // Wait for the work BODY to be executing — not just the claim —
+                // so the cancel always lands inside the simulated compute.
+                while (journal.listQueueItems("smoke-kill").single().status != QueueItemStatus.RUNNING ||
+                    workExecutions.get() == 0
+                ) {
                     delay(20.milliseconds)
                 }
             }
@@ -143,7 +147,7 @@ class JobQueueSmokeTest : FunSpec({
             journal = PostgresJournal(dataSource, WorkerId.random()),
             queues = listOf(spec),
             workerId = "smoke-kill-worker-2",
-            leaseDuration = Duration.ofSeconds(2),
+            leaseDuration = Duration.ofSeconds(4),
             scanInterval = 50.milliseconds.toJavaDuration(),
         )
         val restartedScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
