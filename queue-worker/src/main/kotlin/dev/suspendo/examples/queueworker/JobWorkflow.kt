@@ -31,26 +31,42 @@ private val json = Json
 /**
  * The consumer side of the example: a code-declared [QueueSpec] (design notes, D18).
  *
+ * [maxLaunchesPerSecond] opts the queue into the D22 dispatch rate limit:
+ * [dev.suspendo.core.QueuePoller] claims at most that many items per trailing
+ * one-second window (judged on the database clock inside the claim
+ * transaction — global across workers, restart-proof); `null` keeps dispatch
+ * unlimited. The cap only becomes the visible pacer when executions are short,
+ * so `kind = "fast"` jobs run [fastJobDelay] of simulated compute instead of
+ * [jobDelay] — the burst in the README's rate-limit section drains at one
+ * launch per second with every concurrency slot free.
+ *
  * Every claimed queue item runs as a normal durable workflow under the
  * deterministic id `queue:jobs:<itemId>`: `work` (simulated compute — the
  * kill window of the demo) then `report`. A replay after a crash skips
  * completed steps from the journal and re-executes only the interrupted one,
  * and [dev.suspendo.core.QueuePoller] marks the item COMPLETED exactly once.
  */
-public fun jobsQueueSpec(maxConcurrency: Int, jobDelay: Duration): QueueSpec<JobPayload> = QueueSpec(
+public fun jobsQueueSpec(
+    maxConcurrency: Int,
+    jobDelay: Duration,
+    maxLaunchesPerSecond: Int? = null,
+    fastJobDelay: Duration = Duration.ZERO,
+): QueueSpec<JobPayload> = QueueSpec(
     name = JOBS_QUEUE_NAME,
     maxConcurrency = maxConcurrency,
+    maxLaunchesPerSecond = maxLaunchesPerSecond,
 ) { payload ->
     log.info("job '{}' ({}): claimed — consumer workflow starts", payload.jobId, workflowId)
+    val computeDelay = if (payload.kind == "fast") fastJobDelay else jobDelay
     val result = step("work") {
         log.info(
             "job '{}' ({}): step 'work' started ({} of simulated compute)",
             payload.jobId,
             workflowId,
-            jobDelay,
+            computeDelay,
         )
-        delay(jobDelay) // simulated work — gives the demo a window to kill the process mid-job
-        json.encodeToString(WorkResult(payload.jobId, payload.kind, jobDelay.inWholeMilliseconds))
+        delay(computeDelay) // simulated work — gives the demo a window to kill the process mid-job
+        json.encodeToString(WorkResult(payload.jobId, payload.kind, computeDelay.inWholeMilliseconds))
             .also { log.info("job '{}' ({}): step 'work' finished", payload.jobId, workflowId) }
     }
     step("report") {
