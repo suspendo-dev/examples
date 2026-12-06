@@ -100,7 +100,7 @@ public class OrderWorkflowRunner(
             log.info(
                 "workflow {}: YIELDED at durable sleep '{}' — nothing is parked, the timer poller resumes this run",
                 workflowId,
-                e.timer.name,
+                e.timer?.name,
             )
             RunOutcome.Yielded
         } catch (e: StepRetriesExhaustedException) {

@@ -1,0 +1,80 @@
+# Dependabot proposes PATCH updates of each example's own dependencies (Ktor,
+# kotlinx, Testcontainers, the Kotlin Gradle plugin), one grouped pull request
+# per example per week; the orchestrator merges them on green CI. The Suspendo
+# coordinates are deliberately not in a group with them: a new Suspendo release
+# is a deliberate pin flip with its own change. Minor and major upgrades of
+# other dependencies are deliberate tasks too. Workflow actions are pinned to
+# release commit SHAs and bumped by hand (see the library's AGENTS.md,
+# "Dependencies").
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /approval-gate
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 1
+    ignore:
+      - dependency-name: "io.github.suspendo-dev:*"
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+  - package-ecosystem: gradle
+    directory: /events-pipeline
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 1
+    ignore:
+      - dependency-name: "io.github.suspendo-dev:*"
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+  - package-ecosystem: gradle
+    directory: /ktor-postgres
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 1
+    ignore:
+      - dependency-name: "io.github.suspendo-dev:*"
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+  - package-ecosystem: gradle
+    directory: /queue-worker
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 1
+    ignore:
+      - dependency-name: "io.github.suspendo-dev:*"
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+  - package-ecosystem: gradle
+    directory: /spring-postgres
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 1
+    ignore:
+      - dependency-name: "io.github.suspendo-dev:*"
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+  - package-ecosystem: gradle
+    directory: /sqlite-quickstart
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 1
+    ignore:
+      - dependency-name: "io.github.suspendo-dev:*"
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+  - package-ecosystem: gradle
+    directory: /update-roundtrip
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 1
+    ignore:
+      - dependency-name: "io.github.suspendo-dev:*"
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
