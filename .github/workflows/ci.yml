@@ -1,64 +1,92 @@
 name: CI
 
-# Smoke build: the library repo is checked out at main, published into the
-# runner's Maven Local repository, and every example module is built against
-# it — so a library change that breaks an example fails here before it ships.
-# The ubuntu runner ships Docker, so the ktor-postgres Testcontainers smoke
-# test runs in CI as well.
+# Every example is built twice. `pinned`: exactly as its README documents, with
+# the released Suspendo version in its build file, resolved from Maven Central.
+# `main`: against the library's current main, which is checked out and
+# published into the runner's Maven Local repository, then selected with
+# -PsuspendoVersion. So a library change that breaks an example fails here
+# before it ships, and a documented coordinate that stops building fails here
+# too. The ubuntu runner ships Docker, so the Testcontainers smoke tests run.
+# Until this matrix existed the library was published and then never used: the
+# examples' pins resolved from Maven Central and bypassed Maven Local.
 on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "45 3 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# A newer push to the same pull-request branch supersedes the run in progress;
+# builds of main and the nightly run are never cancelled.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
+    name: ${{ matrix.example }} (${{ matrix.target }})
     runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        example:
+          - approval-gate
+          - events-pipeline
+          - ktor-postgres
+          - queue-worker
+          - spring-postgres
+          - sqlite-quickstart
+          - update-roundtrip
+        target: [pinned, main]
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-java@v4
+      # Actions are pinned to release commit SHAs and bumped by hand from the
+      # release tag (the library's .github/scripts/action-pins.mjs audits them).
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: "21"
-
-      - uses: gradle/actions/setup-gradle@v4
-
+      - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
       - name: Check out the Suspendo library (main)
-        uses: actions/checkout@v4
+        if: matrix.target == 'main'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: suspendo-dev/suspendo
           ref: main
           path: suspendo-lib
+      - name: Publish the library (main) to Maven Local
+        if: matrix.target == 'main'
+        id: publish
+        # publishToMavenLocal works unsigned: the library attaches signing only
+        # when ORG_GRADLE_PROJECT_signingInMemoryKey is set. The version is read
+        # back from what was published, so a version bump on main needs no
+        # change here.
+        run: |
+          cd suspendo-lib && ./gradlew publishToMavenLocal --no-daemon
+          version="$(ls "$HOME/.m2/repository/io/github/suspendo-dev/suspendo-core" | grep -v '\.xml' | head -1)"
+          test -n "$version"
+          echo "library version: $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Build the example
+        run: >
+          cd ${{ matrix.example }} && ./gradlew build
+          ${{ matrix.target == 'main' && format('-PsuspendoVersion={0}', steps.publish.outputs.version) || '' }}
+          --no-daemon
 
-      # publishToMavenLocal works unsigned: the library attaches signing only
-      # when ORG_GRADLE_PROJECT_signingInMemoryKey is set (release.yml).
-      - name: Publish Suspendo to Maven Local (documented bootstrap)
-        run: cd suspendo-lib && ./gradlew publishToMavenLocal --no-daemon
-
-      - name: Build ktor-postgres example (compile + Testcontainers smoke test)
-        run: cd ktor-postgres && ./gradlew build --no-daemon
-
-      - name: Build sqlite-quickstart example (compile + smoke test)
-        run: cd sqlite-quickstart && ./gradlew build --no-daemon
-
-      - name: Build spring-postgres example (compile + Testcontainers smoke test)
-        run: cd spring-postgres && ./gradlew build --no-daemon
-
-      - name: Build approval-gate example (compile + Testcontainers smoke test)
-        run: cd approval-gate && ./gradlew build --no-daemon
-
-      - name: Build queue-worker example (compile + Testcontainers smoke test)
-        run: cd queue-worker && ./gradlew build --no-daemon
-
-      - name: Build update-roundtrip example (compile + Testcontainers smoke test)
-        run: cd update-roundtrip && ./gradlew build --no-daemon
-
-      - name: Build events-pipeline example (compile + Testcontainers smoke test)
-        run: cd events-pipeline && ./gradlew build --no-daemon
+  # One stable name for the required status check: branch protection cannot
+  # require a matrix of job names. It succeeds only when every build did.
+  ci-ok:
+    name: ci-ok
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail unless every build succeeded
+        if: needs.build.result != 'success'
+        run: echo "at least one example build failed" && exit 1

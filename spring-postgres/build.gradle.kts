@@ -19,10 +19,15 @@ repositories {
     mavenLocal()
 }
 
+// The Suspendo version this example documents. `./gradlew -PsuspendoVersion=…`
+// builds the example against another version — CI builds every example both
+// as documented and against the library's main (published to Maven Local).
+val suspendoVersion: String = providers.gradleProperty("suspendoVersion").getOrElse("0.2.0")
+
 dependencies {
-    implementation("io.github.suspendo-dev:suspendo-core:0.2.0")
-    implementation("io.github.suspendo-dev:suspendo-postgres:0.2.0")
-    implementation("io.github.suspendo-dev:suspendo-spring-boot-starter:0.2.0")
+    implementation("io.github.suspendo-dev:suspendo-core:$suspendoVersion")
+    implementation("io.github.suspendo-dev:suspendo-postgres:$suspendoVersion")
+    implementation("io.github.suspendo-dev:suspendo-spring-boot-starter:$suspendoVersion")
 
     implementation("org.springframework.boot:spring-boot-starter-web")
     implementation("org.springframework.boot:spring-boot-starter-jdbc")

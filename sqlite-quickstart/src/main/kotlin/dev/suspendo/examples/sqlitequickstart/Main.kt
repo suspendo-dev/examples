@@ -78,7 +78,7 @@ public class QuickstartWorkflow(
             log.info(
                 "[{}] YIELDED at durable sleep '{}' — waiting for TimerPoller (Ctrl+C now to test crash recovery!)",
                 workflowId,
-                e.timer.name,
+                e.timer?.name,
             )
             RunOutcome.Yielded
         }

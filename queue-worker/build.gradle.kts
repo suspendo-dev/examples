@@ -12,9 +12,14 @@ repositories {
     mavenCentral()
 }
 
+// The Suspendo version this example documents. `./gradlew -PsuspendoVersion=…`
+// builds the example against another version — CI builds every example both
+// as documented and against the library's main (published to Maven Local).
+val suspendoVersion: String = providers.gradleProperty("suspendoVersion").getOrElse("0.8.0")
+
 dependencies {
-    implementation("io.github.suspendo-dev:suspendo-core:0.8.0")
-    implementation("io.github.suspendo-dev:suspendo-postgres:0.8.0")
+    implementation("io.github.suspendo-dev:suspendo-core:$suspendoVersion")
+    implementation("io.github.suspendo-dev:suspendo-postgres:$suspendoVersion")
 
     implementation("io.ktor:ktor-server-core:3.6.2")
     implementation("io.ktor:ktor-server-netty:3.6.2")
