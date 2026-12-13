@@ -69,5 +69,6 @@ CREATE INDEX IF NOT EXISTS suspendo_timer_journal_due
 CREATE TABLE IF NOT EXISTS suspendo_workflows (
     workflow_id text        NOT NULL PRIMARY KEY,
     status      text        NOT NULL CHECK (status IN ('RUNNING', 'COMPLETED', 'FAILED')),
-    updated_at  timestamptz NOT NULL DEFAULT now()
+    updated_at  timestamptz NOT NULL DEFAULT now(),
+    fence       bigint      NOT NULL DEFAULT 0
 );
