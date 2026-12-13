@@ -13,8 +13,7 @@ import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import org.postgresql.ds.PGSimpleDataSource
 import org.testcontainers.containers.PostgreSQLContainer
-import java.nio.file.Files
-import java.nio.file.Paths
+import java.net.JarURLConnection
 import java.sql.DriverManager
 import java.time.Duration
 import java.time.Instant
@@ -24,13 +23,14 @@ import kotlin.time.toJavaDuration
 
 /**
  * Queue-controls tests for the queue-worker example (D22) against
- * `postgres:17-alpine` with the same DDL the compose stack applies
- * (`db/init.sql`, the verbatim V1–V10 library migrations). Covers the three
- * controls the README demonstrates: per-item priority claim order (higher
- * first, equal stays FIFO), the bounded-depth `EnqueueResult.Refused` (nothing
- * persisted past the cap), and the `maxLaunchesPerSecond` dispatch throttle
- * (one launch per trailing one-second window, judged on the database clock).
- * Each test runs on its own queue name, so their PENDING backlogs never mix.
+ * `postgres:17-alpine` with the schema migrations the `suspendo-postgres` jar
+ * ships (`db/V*.sql`, enumerated and applied from the jar itself). Covers the
+ * three controls the README demonstrates: per-item priority claim order
+ * (higher first, equal stays FIFO), the bounded-depth `EnqueueResult.Refused`
+ * (nothing persisted past the cap), and the `maxLaunchesPerSecond` dispatch
+ * throttle (one launch per trailing one-second window, judged on the database
+ * clock). Each test runs on its own queue name, so their PENDING backlogs
+ * never mix.
  */
 /** Mirrors the app's payload encoding (the `JsonStepCodec` default). */
 private val json = Json { encodeDefaults = true }
@@ -153,16 +153,54 @@ class QueueControlsTest : FunSpec({
 private suspend fun pollOnceClaimedKeys(poller: QueuePoller): List<String> =
     poller.pollOnce().map { checkNotNull(it.deduplicationKey) }
 
+/**
+ * Applies the schema migrations shipped in the `suspendo-postgres` jar
+ * (`db/V<i>__*.sql` — the library never auto-migrates; the consumer applies
+ * them). The jar's `db/` directory entries are enumerated off the same
+ * classpath the code under test resolves, so whatever version the build
+ * resolves is exactly the schema applied — the released pin (V1–V10) and a
+ * `-SNAPSHOT` main build (V1–V11) each get their own, and the applied schema
+ * can never drift from the library under test.
+ */
 private fun applyControlsDdl(jdbcUrl: String, user: String, password: String) {
-    val initSql = Paths.get("db", "init.sql")
-    check(Files.exists(initSql)) { "DDL script not found at ${initSql.toAbsolutePath()}" }
+    val migrations = classpathMigrations()
+    check(migrations.isNotEmpty()) { "no db/V*.sql migrations found on the suspendo-postgres classpath" }
     DriverManager.getConnection(jdbcUrl, user, password).use { conn ->
-        Files.readString(initSql).lineSequence()
-            .filterNot { it.trimStart().startsWith("--") }
-            .joinToString("\n").split(";").map { it.trim() }.filter { it.isNotEmpty() }
-            .forEach { sql -> conn.createStatement().use { it.execute(sql) } }
+        migrations.forEach { name ->
+            val body = PostgresJournal::class.java.classLoader.getResourceAsStream(name)!!
+                .bufferedReader().readLines()
+                .filterNot { it.trimStart().startsWith("--") } // strip comments: they may contain ';' too
+                .joinToString("\n")
+            body.split(";").map { it.trim() }.filter { it.isNotEmpty() }
+                .forEach { sql -> conn.createStatement().use { it.execute(sql) } }
+        }
     }
 }
+
+/** The `db/V<i>__*.sql` resource names on the classpath, in version order. */
+private fun classpathMigrations(): List<String> {
+    val found = linkedSetOf<String>()
+    val urls = PostgresJournal::class.java.classLoader.getResources("db")
+    while (urls.hasMoreElements()) {
+        val url = urls.nextElement()
+        // The dependency resolves to a jar; `useCaches = false` gives us a
+        // private JarFile handle we can (and must) close.
+        if (url.protocol == "jar") {
+            val connection = url.openConnection() as JarURLConnection
+            connection.useCaches = false
+            connection.jarFile.use { jar ->
+                val entries = jar.entries()
+                while (entries.hasMoreElements()) {
+                    val name = entries.nextElement().name
+                    if (name.matches(MIGRATION_PATH)) found += name
+                }
+            }
+        }
+    }
+    return found.sortedBy { it.substringAfter('V').substringBefore("__").toInt() }
+}
+
+private val MIGRATION_PATH = Regex("db/V\\d+__.+\\.sql")
 
 private fun controlsDataSource(jdbcUrl: String, user: String, password: String): DataSource =
     PGSimpleDataSource().apply { setURL(jdbcUrl); this.user = user; this.password = password }
