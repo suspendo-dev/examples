@@ -1,6 +1,7 @@
 package dev.suspendo.examples.eventspipeline
 
 import dev.suspendo.core.Suspendo
+import dev.suspendo.core.StepStatus
 import dev.suspendo.core.WorkflowEvent
 import dev.suspendo.core.WorkflowId
 import dev.suspendo.postgres.PostgresJournal
@@ -14,6 +15,7 @@ import org.testcontainers.containers.PostgreSQLContainer
 import java.net.JarURLConnection
 import java.sql.DriverManager
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import javax.sql.DataSource
 import kotlin.time.Duration.Companion.milliseconds
@@ -55,15 +57,31 @@ class EventsPipelineSmokeTest : FunSpec({
         val documentId = "smoke-crash"
         val lease = 1.seconds
         val worker1 = PostgresJournal(dataSource, WorkerId.random(), lease)
-        val runner1 = DocumentPipelineRunner(worker1, stageDelay = 250.milliseconds)
+        // A 1s stage body makes the crash point wide: after the two gates below, the
+        // cancel lands inside the in-flight stage's delay even when the poller or the
+        // database lags. (The old 250ms let the kill miss the body — it could land
+        // after the run completed or between two stage writes, leaving the journal
+        // with nothing RUNNING to claim, and the adoption loop then timed out in
+        // silence — issue #39.)
+        val runner1 = DocumentPipelineRunner(worker1, stageDelay = 1.seconds)
         val firstRun = launch(Dispatchers.IO) { runner1.run(documentId) }
         withTimeout(15.seconds) {
             while (Suspendo.pollEvent<Int>(worker1, WorkflowId(documentId), PROGRESS_EVENT)?.payload?.let { it >= 2 } != true) {
                 delay(50.milliseconds)
             }
         }
-        // Kill mid-run: the interrupted stage stays RUNNING under a 1s lease.
+        // Crash exactly mid-stage: progress 2 is only visible once stage 2 completed,
+        // so the workflow's RUNNING row is the in-flight stage 3 — gate the kill on
+        // that journaled state instead of racing the poller against the runner.
+        withTimeout(15.seconds) {
+            while (journaledRunningSteps(worker1, documentId) == 0) delay(20.milliseconds)
+        }
+        // Kill mid-run: the engine journals a cancelled step as unfinished (RUNNING),
+        // never as a failure — the orphan the adoption below re-claims after the 1s lease.
         firstRun.cancelAndJoin()
+        check(journaledRunningSteps(worker1, documentId) >= 1) {
+            "crash landed outside a stage body — no RUNNING step left to adopt, adoption could never claim this run"
+        }
 
         // Cold restart with a new worker identity: adoption re-claims the orphaned
         // stage once the lease expires, replays (completed stages skipped), finishes.
@@ -110,9 +128,20 @@ class EventsPipelineSmokeTest : FunSpec({
     }
 })
 
-/** Runs the adoption loop like the app's worker until it replays the orphaned run to completion. */
+/** The workflow's RUNNING step rows straight from the journal (0 until a stage is in flight). */
+private suspend fun journaledRunningSteps(journal: PostgresJournal, documentId: String): Int =
+    journal.runs().firstOrNull { it.workflowId == WorkflowId(documentId) }?.statusCounts?.get(StepStatus.RUNNING) ?: 0
+
+/**
+ * Runs the adoption loop like the app's worker until it replays the orphaned run to
+ * completion. A replay failure is never swallowed silently: the first cause is kept,
+ * and if adoption does not resume within the timeout it is rethrown as the failure's
+ * root — a bare timeout would hide exactly the failure this test exists to catch.
+ */
 private suspend fun awaitAdoptionResume(journal: PostgresJournal, runner: DocumentPipelineRunner): RunOutcome {
     val resumed = AtomicReference<RunOutcome?>(null)
+    val firstFailure = AtomicReference<Throwable?>(null)
+    val failureCount = AtomicLong(0)
     val job = CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
         while (resumed.get() == null && isActive) {
             val claimed = journal.claimNext(journal.workerId, 1.seconds) ?: run { delay(100.milliseconds); continue }
@@ -120,13 +149,28 @@ private suspend fun awaitAdoptionResume(journal: PostgresJournal, runner: Docume
                 resumed.compareAndSet(null, runner.run(claimed.workflowId.value))
             } catch (cause: CancellationException) {
                 throw cause
-            } catch (_: Exception) {
+            } catch (cause: Exception) {
+                firstFailure.compareAndSet(null, cause) // keep the first failure — it is the root cause
+                failureCount.incrementAndGet()
                 delay(100.milliseconds)
             }
         }
     }
     return try {
-        withTimeout(30.seconds) { while (resumed.get() == null) delay(50.milliseconds); checkNotNull(resumed.get()) }
+        withTimeout(60.seconds) { while (resumed.get() == null) delay(50.milliseconds); checkNotNull(resumed.get()) }
+    } catch (cause: TimeoutCancellationException) {
+        val recorded = firstFailure.get()
+        if (recorded != null) {
+            throw IllegalStateException(
+                "adoption did not resume within 60s — replay failed ${failureCount.get()}x; first failure: $recorded",
+                recorded,
+            )
+        }
+        throw IllegalStateException(
+            "adoption did not resume within 60s — claimNext never returned a claimable run " +
+                "(no orphaned RUNNING step, or the run already reached a terminal verdict)",
+            cause,
+        )
     } finally { job.cancel() }
 }
 
