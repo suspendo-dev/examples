@@ -44,7 +44,14 @@ cd suspendo
 
 ```bash
 ./gradlew bootJar                    # host build: resolves Suspendo 0.8.1 from Maven Central
-docker compose up --build -d         # postgres (5432) + the app (8080)
+docker compose up -d --wait postgres # postgres (5432) — starts empty; --wait blocks until healthy
+# Apply the schema from the suspendo-postgres jar: it ships the migrations as
+# db/V*.sql classpath resources and never auto-applies them.
+curl -fsSL -o /tmp/suspendo-postgres.jar \
+  https://repo1.maven.org/maven2/io/github/suspendo-dev/suspendo-postgres/0.8.1/suspendo-postgres-0.8.1.jar
+mkdir -p /tmp/suspendo-db && unzip -j -o /tmp/suspendo-postgres.jar 'db/V*.sql' -d /tmp/suspendo-db
+for f in $(ls /tmp/suspendo-db/V*.sql | sort -V); do docker compose exec -T postgres psql -U suspendo -d suspendo < "$f"; done
+docker compose up --build -d         # the app (8080)
 docker compose logs -f app
 ```
 
@@ -142,6 +149,22 @@ Demo env vars (parity with `ktor-postgres`):
 | `SUSPENDO_ADOPTION_INTERVAL` | `1s` | pause between adoption worker polls |
 | `SUSPENDO_DEMO_ORDER_ID` | `demo-1` | workflow started on boot when the journal has no state for it; blank disables |
 | `PORT` | `8080` | HTTP port |
+
+## How the schema gets applied
+
+The library never auto-migrates: the `suspendo-postgres` jar ships the schema as
+versioned SQL migrations (`db/V1__create_step_journal.sql`,
+`db/V2__create_side_effect_journal.sql`, …) as classpath resources, and the
+consumer applies them. The smoke tests enumerate the resolved jar's `db/V*.sql`
+entries and apply them in version order on the Testcontainers database — the same
+jar provides the code under test and the schema, so the two cannot drift. This
+example exercises the V1 journal — step journal, leases, and the durable-timer
+table `suspendo_timer_journal` the durable sleep waits on; the other migrations
+add optional features this example does not use. Running against your own
+Postgres? Apply the same `db/V*.sql` files in version order — the commands in
+"Try it in 3 minutes" do exactly that. The module README lists every migration
+and what it adds:
+[suspendo-postgres](https://github.com/suspendo-dev/suspendo/blob/main/suspendo-postgres/README.md).
 
 ## Smoke test
 
