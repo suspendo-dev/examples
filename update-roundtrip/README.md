@@ -37,27 +37,32 @@ Gradle project — no shared build with other examples.
 
 ## Dependencies
 
-This example targets released `io.github.suspendo-dev:suspendo-*:0.8.1` from
+This example targets released `io.github.suspendo-dev:suspendo-*:0.9.0` from
 Maven Central — no bootstrap needed. To build against unreleased library
 `main` instead, publish it into your local Maven repository — `mavenLocal()`
-is already in this build — and bump the three `suspendo-*` versions in
-`build.gradle.kts` to the current `-SNAPSHOT` version of the library:
+is already in this build — then run tasks here with `-PsuspendoVersion=<version>`
+(the version `publishToMavenLocal` installed) — no `build.gradle.kts` edit needed:
 
 ```bash
 git clone https://github.com/suspendo-dev/suspendo
 cd suspendo
 ./gradlew publishToMavenLocal
 ```
+Then, back in this example:
+
+```bash
+./gradlew <task> -PsuspendoVersion=<version>
+```
 
 ## Try it in 3 minutes
 
 ```bash
-./gradlew installDist                # host build: resolves Suspendo 0.8.1 from Maven Central
+./gradlew installDist                # host build: resolves Suspendo 0.9.0 from Maven Central
 docker compose up -d --wait postgres # postgres (5432) — starts empty; --wait blocks until healthy
 # Apply the schema from the suspendo-postgres jar: it ships the migrations as
 # db/V*.sql classpath resources and never auto-applies them.
 curl -fsSL -o /tmp/suspendo-postgres.jar \
-  https://repo1.maven.org/maven2/io/github/suspendo-dev/suspendo-postgres/0.8.1/suspendo-postgres-0.8.1.jar
+  https://repo1.maven.org/maven2/io/github/suspendo-dev/suspendo-postgres/0.9.0/suspendo-postgres-0.9.0.jar
 mkdir -p /tmp/suspendo-db && unzip -j -o /tmp/suspendo-postgres.jar 'db/V*.sql' -d /tmp/suspendo-db
 for f in $(ls /tmp/suspendo-db/V*.sql | sort -V); do docker compose exec -T postgres psql -U suspendo -d suspendo < "$f"; done
 docker compose up --build -d         # the app (8080)
@@ -112,33 +117,38 @@ curl http://localhost:8080/orders/demo-1
 # order=demo-1 status=COMPLETED(shipped)
 ```
 
-Retries are safe: fire the same answer twice — two terminals, back to back, both
-while the workflow is still at its gate. The second `sendUpdate` deduplicates
+Retries are safe: start a fresh order — `curl -X POST http://localhost:8080/orders/retry-1` —
+and fire the same answer twice, two terminals, back to back. **Both** requests must
+be sent while the first one is still blocked (the workflow is still at its gate
+until it consumes the update). The second `sendUpdate` deduplicates
 against the original update (no second row), and **both** callers' handles read
 the same journaled reply:
 
 ```bash
-# terminal A, then terminal B immediately after (the workflow has not resumed yet):
-curl -i -X POST -H "Idempotency-Key: answer-demo-1" -H "Content-Type: application/json" \
-     -d '{"approved": true, "reviewer": "fraud-model-v2", "reason": "clean history"}' \
-     http://localhost:8080/orders/demo-1/fraud-answer
-# HTTP/1.1 202 Accepted
-# Accepted(updateId=1) — workflow 'demo-1' answered; reply received: FraudDecision(outcome=ship, approved=true, reviewer=fraud-model-v2 reason=clean history)
+curl -X POST http://localhost:8080/orders/retry-1   # fresh order — yields at the fraud gate like demo-1 did
 
-curl -i -X POST -H "Idempotency-Key: answer-demo-1" -H "Content-Type: application/json" \
+# terminal A, then terminal B immediately after (retry-1 has not resumed yet):
+curl -i -X POST -H "Idempotency-Key: answer-retry-1" -H "Content-Type: application/json" \
      -d '{"approved": true, "reviewer": "fraud-model-v2", "reason": "clean history"}' \
-     http://localhost:8080/orders/demo-1/fraud-answer
+     http://localhost:8080/orders/retry-1/fraud-answer
+# HTTP/1.1 202 Accepted
+# Accepted(updateId=1) — workflow 'retry-1' answered; reply received: FraudDecision(outcome=ship, approved=true, reviewer=fraud-model-v2 reason=clean history)
+
+curl -i -X POST -H "Idempotency-Key: answer-retry-1" -H "Content-Type: application/json" \
+     -d '{"approved": true, "reviewer": "fraud-model-v2", "reason": "clean history"}' \
+     http://localhost:8080/orders/retry-1/fraud-answer
 # HTTP/1.1 200 OK
-# Duplicate(updateId=1) — same answer already recorded for workflow 'demo-1'; reply received: FraudDecision(outcome=ship, approved=true, reviewer=fraud-model-v2 reason=clean history)
+# Duplicate(updateId=1) — same answer already recorded for workflow 'retry-1'; reply received: FraudDecision(outcome=ship, approved=true, reviewer=fraud-model-v2 reason=clean history)
 ```
 
 Once the workflow finishes (`suspendo_workflows.status = 'COMPLETED'`), any late
-answer is rejected without inserting an orphaned row:
+answer is rejected without inserting an orphaned row — answer the completed
+`demo-1` again:
 
 ```bash
 curl -i -X POST -H "Content-Type: application/json" \
      -d '{"approved": false, "reviewer": "late-model", "reason": "too late"}' \
-     http://localhost:8080/orders/other-1/fraud-answer   # or demo-1 again
+     http://localhost:8080/orders/demo-1/fraud-answer
 # HTTP/1.1 409 Conflict
 # WorkflowAlreadyTerminal(workflowId=demo-1) — workflow 'demo-1' already finished
 ```
@@ -156,13 +166,17 @@ curl http://localhost:8080/orders/crash-1
 # order=crash-1 status=WAITING(deadline=2026-12-04T20:18:18.174661Z)
 ```
 
-The restarted worker sees the persisted `WAITING` row and does not re-run
-`risk-check`:
+The restarted app sees the persisted `WAITING` row and does not re-run
+`risk-check`: the run stays parked at the gate it yielded at (`YIELDED awaiting
+update 'fraud-answer'`, journaled on the first run) until the answer arrives.
+The boot-time demo-order check only covers compose's demo order (`demo-1`, via
+`SUSPENDO_DEMO_ORDER_ID`) — the manually started `crash-1` is owned by the
+recovery loops:
 
 ```
 adoption worker worker-1a79e352-… started (lease 5s, poll 1s)
 signal poller started (scan interval 1s)
-demo workflow 'crash-1' is still WAITING for update 'fraud-answer' (deadline 2026-12-04T20:18:18.174661Z) — POST /orders/crash-1/fraud-answer
+demo workflow 'demo-1' already has journal state — recovery loops own it
 ```
 
 Now answer — the round trip still completes, from a process that was never alive
@@ -234,10 +248,10 @@ the other.
 ## How the schema gets applied
 
 The library never auto-migrates: the `suspendo-postgres` jar ships the schema as
-versioned SQL migrations (`db/V1__create_step_journal.sql` through
-`db/V7__update_replies.sql` — steps, leases, timers, side effects, schedules,
-signals, queue items, the failure policy, and the update replies the round trip
-uses) as classpath resources, and the consumer applies them. The smoke tests
+versioned SQL migrations (`db/V1__create_step_journal.sql` and onward — steps,
+leases, timers, side effects, schedules, signals, queue items, the failure
+policy, and the update replies the round trip uses) as classpath resources, and
+the consumer applies them. The smoke tests
 enumerate the resolved jar's `db/V*.sql` entries and apply them in version order
 on the Testcontainers database — the same jar provides the code under test and
 the schema, so the two cannot drift. Running against your own Postgres? Apply
