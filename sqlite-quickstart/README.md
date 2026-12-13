@@ -12,8 +12,9 @@ prepare → flakyStep (fails once, retries) → delayUntil("reminder", 3s) → n
 
 - **Retries**: `flakyStep` fails on attempt 1 and succeeds on attempt 2 via
   `Backoff.exponential(...)`.
-- **Durable sleep**: `delayUntil("reminder", 3.seconds)` yields the run and
-  records a timer in SQLite; `TimerPoller` wakes the workflow when it comes due.
+- **Durable sleep**: `delayUntil("reminder", reminderDelay.toJavaDuration())`
+  (`reminderDelay` is 3 seconds) yields the run and records a timer in SQLite;
+  `TimerPoller` wakes the workflow when it comes due.
 - **Crash recovery**: kill the process mid-run and re-run `./gradlew run` —
   completed steps are skipped from `./data/suspendo.db` and the run finishes.
 
@@ -27,7 +28,7 @@ standalone Gradle project — no shared build with other examples.
 
 ## Try it in 3 minutes
 
-This resolves `io.github.suspendo-dev:suspendo-core` and `suspendo-sqlite` at 0.8.1 from Maven Central — no bootstrap needed; to build against unreleased library `main` instead, see the optional Maven Local section at the end.
+This resolves `io.github.suspendo-dev:suspendo-core` and `suspendo-sqlite` at 0.9.0 from Maven Central — no bootstrap needed; to build against unreleased library `main` instead, see the optional Maven Local section at the end.
 
 ```bash
 ./gradlew run
@@ -91,14 +92,24 @@ steps that already finished, and completes the workflow:
 
 If you kill earlier — after `prepare` completes, while `flakyStep` is still in
 flight — re-running `./gradlew run` skips `prepare` and re-executes only
-`flakyStep` onward:
+`flakyStep` onward. The in-process attempt counter starts over, so `flakyStep`
+re-runs from attempt 1 and fails once more before succeeding, exactly like the
+first run:
 
 ```
 [quickstart-1] step 'prepare' already COMPLETED in journal — skipped
-[quickstart-1] step 'flakyStep' FAILED on attempt 1 — re-executing
 [quickstart-1] step 'flakyStep' started (attempt 1)
+[quickstart-1] step 'flakyStep' failed on attempt 1 — Suspendo will retry
+[quickstart-1] step 'flakyStep' started (attempt 2)
+[quickstart-1] step 'flakyStep' completed (attempt 2)
 ...
 ```
+
+If the process instead died in the narrower window after `flakyStep` failed on
+attempt 1 but before its retry began, the journal holds the step's FAILED
+outcome and the next run additionally reports
+`[quickstart-1] step 'flakyStep' FAILED on attempt 1 — re-executing` before the
+step runs again.
 
 ## Where state lives & how to reset
 
@@ -126,7 +137,7 @@ a no-op.
 
 ## Bootstrap: publish Suspendo to Maven Local (optional)
 
-Released Suspendo versions resolve from Maven Central (`0.8.1`). To build
+Released Suspendo versions resolve from Maven Central (`0.9.0`). To build
 against unreleased library sources, publish them locally — `mavenLocal()` is
 already configured in `build.gradle.kts`:
 
@@ -134,4 +145,11 @@ already configured in `build.gradle.kts`:
 git clone https://github.com/suspendo-dev/suspendo
 cd suspendo
 ./gradlew publishToMavenLocal
+```
+
+Then point this example at the locally published version without editing the
+build file:
+
+```bash
+./gradlew run -PsuspendoVersion=<version>   # e.g. the -SNAPSHOT you just published
 ```

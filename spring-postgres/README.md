@@ -28,27 +28,32 @@ standalone Gradle project — no shared build with other examples.
 
 ## Dependencies
 
-This example targets released `io.github.suspendo-dev:suspendo-*:0.8.1` from
+This example targets released `io.github.suspendo-dev:suspendo-*:0.9.0` from
 Maven Central — no bootstrap needed. To build against unreleased library
 `main` instead, publish it into your local Maven repository — `mavenLocal()`
-is already in this build — and bump the three `suspendo-*` versions in
-`build.gradle.kts` to the current `-SNAPSHOT` version of the library:
+is already in this build — then run tasks here with `-PsuspendoVersion=<version>`
+(the version `publishToMavenLocal` installed) — no `build.gradle.kts` edit needed:
 
 ```bash
 git clone https://github.com/suspendo-dev/suspendo
 cd suspendo
 ./gradlew publishToMavenLocal
 ```
+Then, back in this example:
+
+```bash
+./gradlew <task> -PsuspendoVersion=<version>
+```
 
 ## Try it in 3 minutes
 
 ```bash
-./gradlew bootJar                    # host build: resolves Suspendo 0.8.1 from Maven Central
+./gradlew bootJar                    # host build: resolves Suspendo 0.9.0 from Maven Central
 docker compose up -d --wait postgres # postgres (5432) — starts empty; --wait blocks until healthy
 # Apply the schema from the suspendo-postgres jar: it ships the migrations as
 # db/V*.sql classpath resources and never auto-applies them.
 curl -fsSL -o /tmp/suspendo-postgres.jar \
-  https://repo1.maven.org/maven2/io/github/suspendo-dev/suspendo-postgres/0.8.1/suspendo-postgres-0.8.1.jar
+  https://repo1.maven.org/maven2/io/github/suspendo-dev/suspendo-postgres/0.9.0/suspendo-postgres-0.9.0.jar
 mkdir -p /tmp/suspendo-db && unzip -j -o /tmp/suspendo-postgres.jar 'db/V*.sql' -d /tmp/suspendo-db
 for f in $(ls /tmp/suspendo-db/V*.sql | sort -V); do docker compose exec -T postgres psql -U suspendo -d suspendo < "$f"; done
 docker compose up --build -d         # the app (8080)
@@ -134,7 +139,7 @@ Starter properties in `application.yml` (bound by `SuspendoProperties`):
 | Property | Default | Meaning |
 |---|---|---|
 | `suspendo.workers` | `4` | placeholder worker coroutines — the starter pulls no journal work (the demo app's own adoption worker provides crash recovery) |
-| `suspendo.drain-timeout-millis` | `10000` | shutdown drain bound, ms |
+| `suspendo.drain-timeout-millis` | starter default `30000`; this example's `application.yml` sets `10000` | shutdown drain bound, ms |
 
 Demo env vars (parity with `ktor-postgres`):
 

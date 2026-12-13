@@ -26,12 +26,12 @@ Gradle project — no shared build with other examples.
 ## Try it in 3 minutes
 
 ```bash
-./gradlew installDist                # host build: resolves Suspendo 0.8.1 from Maven Central
+./gradlew installDist                # host build: resolves Suspendo 0.9.0 from Maven Central
 docker compose up -d --wait postgres # postgres (5432) — starts empty; --wait blocks until healthy
 # Apply the schema from the suspendo-postgres jar: it ships the migrations as
 # db/V*.sql classpath resources and never auto-applies them.
 curl -fsSL -o /tmp/suspendo-postgres.jar \
-  https://repo1.maven.org/maven2/io/github/suspendo-dev/suspendo-postgres/0.8.1/suspendo-postgres-0.8.1.jar
+  https://repo1.maven.org/maven2/io/github/suspendo-dev/suspendo-postgres/0.9.0/suspendo-postgres-0.9.0.jar
 mkdir -p /tmp/suspendo-db && unzip -j -o /tmp/suspendo-postgres.jar 'db/V*.sql' -d /tmp/suspendo-db
 for f in $(ls /tmp/suspendo-db/V*.sql | sort -V); do docker compose exec -T postgres psql -U suspendo -d suspendo < "$f"; done
 docker compose up --build -d         # the app (8080)
@@ -201,7 +201,7 @@ replayed, and finishes past its sleep.
 ## Bootstrap: publish Suspendo to Maven Local (optional)
 
 Released Suspendo versions resolve from Maven Central — the example depends on
-`io.github.suspendo-dev:suspendo-core/postgres/ktor:0.8.1` by default. To build
+`io.github.suspendo-dev:suspendo-core/postgres/ktor:0.9.0` by default. To build
 against unreleased library sources, publish them into your local Maven
 repository (`~/.m2`) — `mavenLocal()` is already in this build:
 
@@ -212,3 +212,10 @@ cd suspendo
 ```
 
 Re-run `publishToMavenLocal` after pulling newer library sources.
+
+Run tasks here with the `-PsuspendoVersion` override — no `build.gradle.kts`
+edit needed:
+
+```bash
+./gradlew <task> -PsuspendoVersion=<version>
+```

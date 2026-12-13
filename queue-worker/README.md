@@ -50,27 +50,32 @@ Gradle project — no shared build with other examples.
 
 ## Dependencies
 
-This example targets released `io.github.suspendo-dev:suspendo-{core,postgres}:0.8.1`
+This example targets released `io.github.suspendo-dev:suspendo-{core,postgres}:0.9.0`
 from Maven Central — no bootstrap needed. To build against unreleased library
 `main` instead, publish it into your local Maven repository — `mavenLocal()`
-is already in this build — and bump the two `suspendo-*` versions in
-`build.gradle.kts` to the current `-SNAPSHOT` version of the library:
+is already in this build — then run tasks here with `-PsuspendoVersion=<version>`
+(the version `publishToMavenLocal` installed) — no `build.gradle.kts` edit needed:
 
 ```bash
 git clone https://github.com/suspendo-dev/suspendo
 cd suspendo
 ./gradlew publishToMavenLocal
 ```
+Then, back in this example:
+
+```bash
+./gradlew <task> -PsuspendoVersion=<version>
+```
 
 ## Try it in 3 minutes
 
 ```bash
-./gradlew installDist                # host build: resolves Suspendo 0.8.1 from Maven Central
+./gradlew installDist                # host build: resolves Suspendo 0.9.0 from Maven Central
 docker compose up -d --wait postgres # postgres (5432) — starts empty; --wait blocks until healthy
 # Apply the schema from the suspendo-postgres jar: it ships the migrations as
 # db/V*.sql classpath resources and never auto-applies them.
 curl -fsSL -o /tmp/suspendo-postgres.jar \
-  https://repo1.maven.org/maven2/io/github/suspendo-dev/suspendo-postgres/0.8.1/suspendo-postgres-0.8.1.jar
+  https://repo1.maven.org/maven2/io/github/suspendo-dev/suspendo-postgres/0.9.0/suspendo-postgres-0.9.0.jar
 mkdir -p /tmp/suspendo-db && unzip -j -o /tmp/suspendo-postgres.jar 'db/V*.sql' -d /tmp/suspendo-db
 for f in $(ls /tmp/suspendo-db/V*.sql | sort -V); do docker compose exec -T postgres psql -U suspendo -d suspendo < "$f"; done
 docker compose up --build -d         # the app (8080)
@@ -276,14 +281,14 @@ second-plus-scan:
 ## How the schema gets applied
 
 The library never auto-migrates: the `suspendo-postgres` jar ships the schema as
-versioned SQL migrations (`db/V1__create_step_journal.sql` through
-`db/V10__queue_controls.sql` — steps, leases, timers, side effects, schedules,
-signals, queue items, the failure policy, update replies, retention indexes,
-workflow events, and the D22 queue controls) as classpath resources, and the
-consumer applies them. The smoke tests enumerate the resolved jar's `db/V*.sql`
-entries and apply them in version order on the Testcontainers database — the same
-jar provides the code under test and the schema, so the two cannot drift; a
-newer library main whose jar adds V11 or beyond is picked up automatically.
+versioned SQL migrations (`db/V1__create_step_journal.sql` and onward — steps,
+leases, timers, side effects, schedules, signals, queue items, the failure
+policy, update replies, retention indexes, workflow events, run fence, and the
+D22 queue controls) as classpath resources, and the consumer applies them. The
+smoke tests enumerate the resolved jar's `db/V*.sql` entries and apply them in
+version order on the Testcontainers database — the same jar provides the code
+under test and the schema, so the two cannot drift; a jar that adds further
+migrations is picked up automatically.
 Running against your own Postgres? Apply the same `db/V*.sql` files in version
 order — the commands in "Try it in 3 minutes" do exactly that. The module README
 lists every migration and what it adds:
