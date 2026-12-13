@@ -51,7 +51,14 @@ cd suspendo
 
 ```bash
 ./gradlew installDist                # host build: resolves Suspendo 0.8.1 from Maven Central
-docker compose up --build -d         # postgres (5432) + the app (8080)
+docker compose up -d --wait postgres # postgres (5432) — starts empty; --wait blocks until healthy
+# Apply the schema from the suspendo-postgres jar: it ships the migrations as
+# db/V*.sql classpath resources and never auto-applies them.
+curl -fsSL -o /tmp/suspendo-postgres.jar \
+  https://repo1.maven.org/maven2/io/github/suspendo-dev/suspendo-postgres/0.8.1/suspendo-postgres-0.8.1.jar
+mkdir -p /tmp/suspendo-db && unzip -j -o /tmp/suspendo-postgres.jar 'db/V*.sql' -d /tmp/suspendo-db
+for f in $(ls /tmp/suspendo-db/V*.sql | sort -V); do docker compose exec -T postgres psql -U suspendo -d suspendo < "$f"; done
+docker compose up --build -d         # the app (8080)
 docker compose logs -f app
 ```
 
@@ -183,13 +190,19 @@ curl http://localhost:8080/documents/demo-1
 
 ## How the schema gets applied
 
-The library never auto-migrates. `db/init.sql` is mounted into Postgres's
-`/docker-entrypoint-initdb.d/` and applied on first database creation; it contains the
-verbatim library DDL resources this example needs from `suspendo-postgres`
-(`V1__create_step_journal.sql` — steps, timers, and the run-header table, and
-`V9__workflow_events.sql` — the `suspendo_workflow_events` table behind
-`publishEvent`/`pollEvent`). Running against your own Postgres? Apply those two
-scripts in order first.
+The library never auto-migrates: the `suspendo-postgres` jar ships the schema as
+versioned SQL migrations (`db/V1__create_step_journal.sql`,
+`db/V2__create_side_effect_journal.sql`, …) as classpath resources, and the
+consumer applies them. The smoke tests enumerate the resolved jar's `db/V*.sql`
+entries and apply them in version order on the Testcontainers database — the same
+jar provides the code under test and the schema, so the two cannot drift. This
+example exercises the V1 journal (steps, timers, and the run-header table) and
+the V9 `suspendo_workflow_events` table behind `publishEvent`/`pollEvent`; the
+other migrations add optional features this example does not use. Running
+against your own Postgres? Apply the same `db/V*.sql` files in version order —
+the commands in "Try it in 3 minutes" do exactly that. The module README lists
+every migration and what it adds:
+[suspendo-postgres](https://github.com/suspendo-dev/suspendo/blob/main/suspendo-postgres/README.md).
 
 ## Smoke test
 
@@ -198,7 +211,7 @@ scripts in order first.
 ```
 
 Compiles the example and runs the Kotest + Testcontainers smoke tests against
-`postgres:17-alpine` with `db/init.sql`:
+`postgres:17-alpine` with the `suspendo-postgres` jar's `db/V*.sql` migrations:
 
 1. **Round trip**: the five-stage pipeline publishes `progress` five times — the poll
    returns the latest (`5`), then `result-url` returns the URL.

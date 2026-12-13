@@ -7,12 +7,6 @@ services:
       POSTGRES_PASSWORD: suspendo
     ports:
       - "5432:5432"
-    volumes:
-      # The library never auto-migrates: the DDL this example needs (V1 — steps,
-      # timers, and the run-header table; V9 — the suspendo_workflow_events table
-      # behind publishEvent/pollEvent), copied verbatim from suspendo-postgres,
-      # applied once on DB creation.
-      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U suspendo -d suspendo"]
       interval: 2s
