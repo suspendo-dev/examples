@@ -126,7 +126,7 @@ Starter properties in `application.yml` (bound by `SuspendoProperties`):
 
 | Property | Default | Meaning |
 |---|---|---|
-| `suspendo.workers` | `4` | worker coroutines pulling work |
+| `suspendo.workers` | `4` | placeholder worker coroutines — the starter pulls no journal work (the demo app's own adoption worker provides crash recovery) |
 | `suspendo.drain-timeout-millis` | `10000` | shutdown drain bound, ms |
 
 Demo env vars (parity with `ktor-postgres`):
