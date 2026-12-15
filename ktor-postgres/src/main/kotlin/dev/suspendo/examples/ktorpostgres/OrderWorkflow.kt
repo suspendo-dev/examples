@@ -14,7 +14,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
 import kotlin.time.Duration
-import kotlin.time.toJavaDuration
 
 /** Step results journaled as payloads — must be valid JSON (`jsonb` column). */
 @Serializable
@@ -138,25 +137,26 @@ public class OrderWorkflowRunner(
 
     /** The pitch workflow body. Steps run sequentially (M1 execution model). */
     private suspend fun WorkflowContext.orderWorkflow(orderId: String) {
-        val order = step("fetch") {
+        val order = step<OrderPayload>("fetch") {
             log.info("workflow {}: step 'fetch' started", workflowId)
             delay(stepDelay) // simulated work — gives the demo a window to kill the process mid-step
-            json.encodeToString(OrderPayload(orderId, item = "suspendo-tshirt", quantity = 1)).also {
+            OrderPayload(orderId, item = "suspendo-tshirt", quantity = 1).also {
                 log.info("workflow {}: step 'fetch' completed", workflowId)
             }
         }
-        val payment = step("charge", retry = Backoff.exponential()) {
+        val payment = step<PaymentPayload>("charge", retry = Backoff.exponential()) {
             log.info("workflow {}: step 'charge' started (retry = exponential backoff)", workflowId)
             delay(stepDelay)
-            json.encodeToString(PaymentPayload(orderId, amount = "42.00", status = "captured")).also {
+            PaymentPayload(orderId, amount = "42.00", status = "captured").also {
                 log.info("workflow {}: step 'charge' completed", workflowId)
             }
         }
         log.info("workflow {}: entering durable sleep '{}' for {}", workflowId, REMIND_TIMER_NAME, remindDelay)
-        delayUntil(REMIND_TIMER_NAME, remindDelay.toJavaDuration())
-        step("notify") {
+        delayUntil(REMIND_TIMER_NAME, remindDelay)
+        step<NotificationPayload>("notify") {
             log.info("workflow {}: step 'notify' started (after the durable sleep)", workflowId)
-            json.encodeToString(NotificationPayload(orderId, message = "paid: $payment")).also {
+            // `payment` is the decoded step result; the message embeds its JSON exactly as journaled.
+            NotificationPayload(orderId, message = "paid: ${json.encodeToString(payment)}").also {
                 log.info("workflow {}: step 'notify' completed", workflowId)
             }
         }

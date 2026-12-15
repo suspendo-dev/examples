@@ -126,8 +126,8 @@ private suspend fun completedPayload(journal: Journal, orderId: String, step: St
  * (`db/V<i>__*.sql` — the library never auto-migrates; the consumer applies
  * them). The jar's `db/` directory entries are enumerated off the same
  * classpath the code under test resolves, so whatever version the build
- * resolves is exactly the schema applied — the released pin (V1–V10) and a
- * `-SNAPSHOT` main build (V1–V11) each get their own, and the applied schema
+ * resolves is exactly the schema applied — a released pin and a
+ * a `-SNAPSHOT` main build each get their own, and the applied schema
  * can never drift from the library under test.
  */
 private fun applyDdl(jdbcUrl: String, user: String, password: String) {

@@ -10,7 +10,6 @@ import io.kotest.matchers.longs.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.delay
-import kotlinx.serialization.json.Json
 import org.postgresql.ds.PGSimpleDataSource
 import org.testcontainers.containers.PostgreSQLContainer
 import java.net.JarURLConnection
@@ -19,7 +18,6 @@ import java.time.Duration
 import java.time.Instant
 import javax.sql.DataSource
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.toJavaDuration
 
 /**
  * Queue-controls tests for the queue-worker example (D22) against
@@ -32,8 +30,6 @@ import kotlin.time.toJavaDuration
  * clock). Each test runs on its own queue name, so their PENDING backlogs
  * never mix.
  */
-/** Mirrors the app's payload encoding (the `JsonStepCodec` default). */
-private val json = Json { encodeDefaults = true }
 
 /** Queue names of the controls tests — one per test, so they never interfere. */
 private const val PRIORITY_QUEUE = "controls-priority"
@@ -54,7 +50,7 @@ private fun controlsQueueSpec(
     maxConcurrency = maxConcurrency,
     maxLaunchesPerSecond = maxLaunchesPerSecond,
 ) { payload ->
-    step("work") { json.encodeToString(JobPayload(payload.jobId, payload.kind)) }
+    step<JobPayload>("work") { JobPayload(payload.jobId, payload.kind) }
 }
 
 class QueueControlsTest : FunSpec({
@@ -92,7 +88,7 @@ class QueueControlsTest : FunSpec({
             journal = journal,
             queues = listOf(controlsQueueSpec(PRIORITY_QUEUE, maxConcurrency = 1)),
             workerId = "controls-priority",
-            scanInterval = 50.milliseconds.toJavaDuration(),
+            scanInterval = 50.milliseconds,
         )
         val claimOrder = buildList {
             repeat(3) { addAll(pollOnceClaimedKeys(poller)) }
@@ -125,7 +121,7 @@ class QueueControlsTest : FunSpec({
             journal = journal,
             queues = listOf(controlsQueueSpec(RATE_QUEUE, maxConcurrency = 3, maxLaunchesPerSecond = 1)),
             workerId = "controls-rate",
-            scanInterval = 50.milliseconds.toJavaDuration(),
+            scanInterval = 50.milliseconds,
         )
 
         // First scan launches exactly one item — all three concurrency slots
@@ -158,8 +154,8 @@ private suspend fun pollOnceClaimedKeys(poller: QueuePoller): List<String> =
  * (`db/V<i>__*.sql` — the library never auto-migrates; the consumer applies
  * them). The jar's `db/` directory entries are enumerated off the same
  * classpath the code under test resolves, so whatever version the build
- * resolves is exactly the schema applied — the released pin (V1–V10) and a
- * `-SNAPSHOT` main build (V1–V11) each get their own, and the applied schema
+ * resolves is exactly the schema applied — a released pin and a
+ * a `-SNAPSHOT` main build each get their own, and the applied schema
  * can never drift from the library under test.
  */
 private fun applyControlsDdl(jdbcUrl: String, user: String, password: String) {

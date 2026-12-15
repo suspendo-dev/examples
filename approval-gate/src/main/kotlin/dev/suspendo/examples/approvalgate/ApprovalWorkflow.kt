@@ -89,31 +89,32 @@ public class ApprovalWorkflowRunner(
     }
 
     private suspend fun WorkflowContext.approvalWorkflow(orderId: String) {
-        step("fetch") {
+        step<OrderPayload>("fetch") {
             log.info("workflow {}: step 'fetch' started", workflowId)
             delay(stepDelay)
-            json.encodeToString(OrderPayload(orderId, item = "suspendo-tshirt", quantity = 1))
+            OrderPayload(orderId, item = "suspendo-tshirt", quantity = 1)
                 .also { log.info("workflow {}: step 'fetch' completed", workflowId) }
         }
-        val payment = step("charge", retry = Backoff.exponential()) {
+        val payment = step<PaymentPayload>("charge", retry = Backoff.exponential()) {
             log.info("workflow {}: step 'charge' started (retry = exponential backoff)", workflowId)
             delay(stepDelay)
-            json.encodeToString(PaymentPayload(orderId, amount = "42.00", status = "captured"))
+            PaymentPayload(orderId, amount = "42.00", status = "captured")
                 .also { log.info("workflow {}: step 'charge' completed", workflowId) }
         }
         log.info("workflow {}: awaiting signal '{}' (deadline {})", workflowId, APPROVAL_SIGNAL_NAME, approvalDeadline)
         val approved = awaitSignalOrNull<Boolean>(APPROVAL_SIGNAL_NAME, approvalDeadline)
         if (approved == true) {
-            step("notify") {
+            step<NotificationPayload>("notify") {
                 log.info("workflow {}: step 'notify' started (approved)", workflowId)
-                json.encodeToString(NotificationPayload(orderId, message = "approved and paid: $payment"))
+                // `payment` is the decoded step result; the message embeds its JSON exactly as journaled.
+                NotificationPayload(orderId, message = "approved and paid: ${json.encodeToString(payment)}")
                     .also { log.info("workflow {}: step 'notify' completed", workflowId) }
             }
         } else {
             val reason = if (approved == null) "approval deadline expired" else "rejected by reviewer"
-            step("notifyRejection") {
+            step<NotificationPayload>("notifyRejection") {
                 log.info("workflow {}: step 'notifyRejection' started ({})", workflowId, reason)
-                json.encodeToString(NotificationPayload(orderId, message = "order rejected ($reason)"))
+                NotificationPayload(orderId, message = "order rejected ($reason)")
                     .also { log.info("workflow {}: step 'notifyRejection' completed", workflowId) }
             }
         }

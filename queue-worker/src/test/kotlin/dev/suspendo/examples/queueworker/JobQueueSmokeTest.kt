@@ -21,17 +21,14 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
-import kotlinx.serialization.json.Json
 import org.postgresql.ds.PGSimpleDataSource
 import org.testcontainers.containers.PostgreSQLContainer
 import java.net.JarURLConnection
 import java.sql.DriverManager
-import java.time.Duration
 import java.util.concurrent.atomic.AtomicInteger
 import javax.sql.DataSource
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.toJavaDuration
 
 /**
  * Smoke tests for the queue-worker example against `postgres:17-alpine` with
@@ -42,9 +39,6 @@ import kotlin.time.toJavaDuration
  * returning the same item. The D22 queue controls have their own spec in
  * [QueueControlsTest].
  */
-/** Mirrors the app's payload encoding (the `JsonStepCodec` default). */
-private val json = Json { encodeDefaults = true }
-
 class JobQueueSmokeTest : FunSpec({
 
     val postgres = PostgreSQLContainer<Nothing>("postgres:17-alpine").apply {
@@ -69,7 +63,7 @@ class JobQueueSmokeTest : FunSpec({
             journal = journal,
             queues = listOf(jobsQueueSpec(maxConcurrency = 2, jobDelay = 10.milliseconds)),
             workerId = "smoke-drain",
-            scanInterval = 50.milliseconds.toJavaDuration(),
+            scanInterval = 50.milliseconds,
         )
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         poller.start(scope)
@@ -100,14 +94,15 @@ class JobQueueSmokeTest : FunSpec({
             name = "smoke-kill",
             maxConcurrency = 1,
         ) { _ ->
-            // Step payloads are journaled into a jsonb column — every step
-            // body returns a JSON-encoded @Serializable value (same as the app).
-            step("work") {
+            // Step payloads are journaled into a jsonb column — typed steps let
+            // every step body return the @Serializable value and the engine
+            // encodes it with the `JsonStepCodec` (same as the app).
+            step<JobPayload>("work") {
                 workExecutions.incrementAndGet()
                 delay(2.seconds) // wide kill window: the cancel lands mid-work even on slow CI runners
-                json.encodeToString(JobPayload(jobId, kind = "kill-test"))
+                JobPayload(jobId, kind = "kill-test")
             }
-            step("report") { json.encodeToString(ReportResult(jobId, message = "reported")) }
+            step<ReportResult>("report") { ReportResult(jobId, message = "reported") }
         }
 
         val killedScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -115,8 +110,8 @@ class JobQueueSmokeTest : FunSpec({
             journal = journal,
             queues = listOf(spec),
             workerId = "smoke-kill-worker-1",
-            leaseDuration = Duration.ofSeconds(4),
-            scanInterval = 50.milliseconds.toJavaDuration(),
+            leaseDuration = 4.seconds,
+            scanInterval = 50.milliseconds,
         )
         val enqueued = Suspendo.enqueue(journal, "smoke-kill", 1, deduplicationKey = jobId)
             .shouldBeInstanceOf<EnqueueResult.Accepted>()
@@ -147,8 +142,8 @@ class JobQueueSmokeTest : FunSpec({
             journal = PostgresJournal(dataSource, WorkerId.random()),
             queues = listOf(spec),
             workerId = "smoke-kill-worker-2",
-            leaseDuration = Duration.ofSeconds(4),
-            scanInterval = 50.milliseconds.toJavaDuration(),
+            leaseDuration = 4.seconds,
+            scanInterval = 50.milliseconds,
         )
         val restartedScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         restarted.start(restartedScope)
@@ -184,11 +179,11 @@ class JobQueueSmokeTest : FunSpec({
             journal = journal,
             queues = listOf(
                 QueueSpec<JobPayload>("smoke-dedup", maxConcurrency = 1) { payload ->
-                    step("work") { json.encodeToString(JobPayload(payload.jobId, payload.kind)) }
+                    step<JobPayload>("work") { JobPayload(payload.jobId, payload.kind) }
                 },
             ),
             workerId = "smoke-dedup-worker",
-            scanInterval = 50.milliseconds.toJavaDuration(),
+            scanInterval = 50.milliseconds,
         ).pollOnce()
 
         // …and re-enqueueing the same key still returns the same item — no
@@ -214,8 +209,8 @@ private suspend fun awaitQueueDrained(journal: PostgresJournal, queue: String, e
  * (`db/V<i>__*.sql` — the library never auto-migrates; the consumer applies
  * them). The jar's `db/` directory entries are enumerated off the same
  * classpath the code under test resolves, so whatever version the build
- * resolves is exactly the schema applied — the released pin (V1–V10) and a
- * `-SNAPSHOT` main build (V1–V11) each get their own, and the applied schema
+ * resolves is exactly the schema applied — a released pin and a
+ * a `-SNAPSHOT` main build each get their own, and the applied schema
  * can never drift from the library under test.
  */
 private fun applyDdl(jdbcUrl: String, user: String, password: String) {

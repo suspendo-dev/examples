@@ -14,7 +14,7 @@ repositories {
 // The Suspendo version this example documents. `./gradlew -PsuspendoVersion=…`
 // builds the example against another version — CI builds every example both
 // as documented and against the library's main (published to Maven Local).
-val suspendoVersion: String = providers.gradleProperty("suspendoVersion").getOrElse("0.9.0")
+val suspendoVersion: String = providers.gradleProperty("suspendoVersion").getOrElse("0.10.0")
 
 dependencies {
     implementation("io.github.suspendo-dev:suspendo-core:$suspendoVersion")
