@@ -9,7 +9,6 @@ import dev.suspendo.core.WorkflowId
 import dev.suspendo.postgres.PostgresJournal
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
 import kotlin.time.Duration
 
@@ -40,7 +39,6 @@ public class DocumentPipelineRunner(
     private val stageDelay: Duration,
 ) {
     private val log = LoggerFactory.getLogger(DocumentPipelineRunner::class.java)
-    private val json = Json
 
     public suspend fun hasJournalState(documentId: String): Boolean {
         val workflowId = WorkflowId(documentId)
@@ -80,11 +78,11 @@ public class DocumentPipelineRunner(
 
     private suspend fun WorkflowContext.documentWorkflow(documentId: String) {
         PIPELINE_STAGES.forEachIndexed { index, stage ->
-            step(stage) {
+            step<StageReport>(stage) {
                 log.info("workflow {}: stage '{}' started", workflowId, stage)
                 delay(stageDelay)
                 log.info("workflow {}: stage '{}' completed", workflowId, stage)
-                json.encodeToString(StageReport(documentId, stage))
+                StageReport(documentId, stage)
             }
             // D21 progress overwrite shape: the same event name re-published after
             // every stage refreshes its one row — never a duplicate (PK upsert).

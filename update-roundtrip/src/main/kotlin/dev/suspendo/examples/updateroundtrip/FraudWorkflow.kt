@@ -11,7 +11,6 @@ import dev.suspendo.core.YieldReason
 import dev.suspendo.postgres.PostgresJournal
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
 import kotlin.time.Duration
 
@@ -46,7 +45,6 @@ public class FraudWorkflowRunner(
     private val stepDelay: Duration,
 ) {
     private val log = LoggerFactory.getLogger(FraudWorkflowRunner::class.java)
-    private val json = Json
     private val stepNames = listOf("risk-check", "ship", "reject")
 
     public suspend fun hasJournalState(orderId: String): Boolean {
@@ -96,19 +94,19 @@ public class FraudWorkflowRunner(
     }
 
     private suspend fun WorkflowContext.fraudWorkflow(orderId: String) {
-        step("risk-check") {
+        step<OrderAssessment>("risk-check") {
             log.info("workflow {}: step 'risk-check' started", workflowId)
             delay(stepDelay)
-            json.encodeToString(OrderAssessment(orderId, item = "big-ticket-gadget", riskScore = 41))
+            OrderAssessment(orderId, item = "big-ticket-gadget", riskScore = 41)
                 .also { log.info("workflow {}: step 'risk-check' completed", workflowId) }
         }
         log.info("workflow {}: awaiting update '{}' (deadline {})", workflowId, FRAUD_WAIT_NAME, fraudDeadline)
         val answer = awaitUpdateOrNull<FraudAnswer>(FRAUD_WAIT_NAME, fraudDeadline)
         if (answer == null) {
             log.info("workflow {}: fraud deadline expired — journaling reject without a reply", workflowId)
-            step("reject") {
+            step<FraudDecision>("reject") {
                 log.info("workflow {}: step 'reject' started (fraud deadline expired)", workflowId)
-                json.encodeToString(FraudDecision(orderId, approved = false, outcome = "reject", message = "fraud answer deadline expired"))
+                FraudDecision(orderId, approved = false, outcome = "reject", message = "fraud answer deadline expired")
                     .also { log.info("workflow {}: step 'reject' completed", workflowId) }
             }
             return
@@ -126,15 +124,15 @@ public class FraudWorkflowRunner(
             workflowId, FRAUD_WAIT_NAME, answer.approved,
         )
         if (answer.approved) {
-            step("ship") {
+            step<FraudDecision>("ship") {
                 log.info("workflow {}: step 'ship' started (approved by {})", workflowId, answer.reviewer)
-                json.encodeToString(FraudDecision(orderId, approved = true, outcome = "ship", message = "on the truck"))
+                FraudDecision(orderId, approved = true, outcome = "ship", message = "on the truck")
                     .also { log.info("workflow {}: step 'ship' completed", workflowId) }
             }
         } else {
-            step("reject") {
+            step<FraudDecision>("reject") {
                 log.info("workflow {}: step 'reject' started (rejected by {})", workflowId, answer.reviewer)
-                json.encodeToString(FraudDecision(orderId, approved = false, outcome = "reject", message = "rejected: ${answer.reason}"))
+                FraudDecision(orderId, approved = false, outcome = "reject", message = "rejected: ${answer.reason}")
                     .also { log.info("workflow {}: step 'reject' completed", workflowId) }
             }
         }

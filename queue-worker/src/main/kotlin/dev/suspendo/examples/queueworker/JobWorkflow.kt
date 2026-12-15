@@ -58,7 +58,7 @@ public fun jobsQueueSpec(
 ) { payload ->
     log.info("job '{}' ({}): claimed — consumer workflow starts", payload.jobId, workflowId)
     val computeDelay = if (payload.kind == "fast") fastJobDelay else jobDelay
-    val result = step("work") {
+    val result = step<WorkResult>("work") {
         log.info(
             "job '{}' ({}): step 'work' started ({} of simulated compute)",
             payload.jobId,
@@ -66,12 +66,13 @@ public fun jobsQueueSpec(
             computeDelay,
         )
         delay(computeDelay) // simulated work — gives the demo a window to kill the process mid-job
-        json.encodeToString(WorkResult(payload.jobId, payload.kind, computeDelay.inWholeMilliseconds))
+        WorkResult(payload.jobId, payload.kind, computeDelay.inWholeMilliseconds)
             .also { log.info("job '{}' ({}): step 'work' finished", payload.jobId, workflowId) }
     }
-    step("report") {
+    step<ReportResult>("report") {
         log.info("job '{}' ({}): step 'report' started (work result journaled)", payload.jobId, workflowId)
-        json.encodeToString(ReportResult(payload.jobId, "processed kind='${payload.kind}' work=$result"))
+        // `result` is the decoded 'work' step result; the message embeds its JSON exactly as journaled.
+        ReportResult(payload.jobId, "processed kind='${payload.kind}' work=${json.encodeToString(result)}")
             .also { log.info("job '{}' ({}): step 'report' finished — item completes", payload.jobId, workflowId) }
     }
 }
