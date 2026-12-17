@@ -28,7 +28,7 @@ standalone Gradle project — no shared build with other examples.
 
 ## Try it in 3 minutes
 
-This resolves `io.github.suspendo-dev:suspendo-core` and `suspendo-sqlite` at 0.10.0 from Maven Central — no bootstrap needed; to build against unreleased library `main` instead, see the optional Maven Local section at the end.
+This resolves `io.github.suspendo-dev:suspendo-core` and `suspendo-sqlite` at 0.11.0 from Maven Central — no bootstrap needed; to build against unreleased library `main` instead, see the optional Maven Local section at the end.
 
 ```bash
 ./gradlew run
@@ -137,7 +137,7 @@ a no-op.
 
 ## Bootstrap: publish Suspendo to Maven Local (optional)
 
-Released Suspendo versions resolve from Maven Central (`0.10.0`). To build
+Released Suspendo versions resolve from Maven Central (`0.11.0`). To build
 against unreleased library sources, publish them locally — `mavenLocal()` is
 already configured in `build.gradle.kts`:
 
