@@ -23,7 +23,7 @@ dependencies {
     implementation("io.github.suspendo-dev:suspendo-ktor:$suspendoVersion")
 
     implementation("io.ktor:ktor-server-core:3.6.2")
-    implementation("io.ktor:ktor-server-netty:3.6.2")
+    implementation("io.ktor:ktor-server-netty:3.6.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("ch.qos.logback:logback-classic:1.5.38")
