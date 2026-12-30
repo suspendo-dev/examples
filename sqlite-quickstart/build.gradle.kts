@@ -20,7 +20,7 @@ dependencies {
     implementation("io.github.suspendo-dev:suspendo-core:$suspendoVersion")
     implementation("io.github.suspendo-dev:suspendo-sqlite:$suspendoVersion")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
-    implementation("ch.qos.logback:logback-classic:1.5.21")
+    implementation("ch.qos.logback:logback-classic:1.5.38")
 
     testImplementation("io.kotest:kotest-runner-junit5:6.2.7")
     testImplementation("io.kotest:kotest-assertions-core:6.2.7")
